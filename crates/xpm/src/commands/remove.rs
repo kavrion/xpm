@@ -80,6 +80,7 @@ pub(super) fn cmd_remove(
         config.options.shell_integration && config.options.root_dir != Path::new("/"),
     );
     tx.set_scriptlet_mode(config.options.scriptlet_mode);
+    tx.set_scriptlet_allowlist(config.options.scriptlet_allowlist.clone());
     if let Some(policy) = policy {
         tx.set_kernel_policy(policy.policy);
     }

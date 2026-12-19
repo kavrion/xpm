@@ -18,6 +18,7 @@ pub mod install_reason;
 pub mod journal;
 pub mod kavrion_modules;
 pub mod kernel_policy;
+pub mod keyring;
 pub mod local_db;
 pub mod migrate;
 pub mod orphans;

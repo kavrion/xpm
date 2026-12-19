@@ -255,14 +255,18 @@ db_path = "/var/lib/xpm/"
 cache_dir = "/var/cache/xpm/pkg/"
 log_file = "/var/log/xpm.log"
 gpg_dir = "/etc/xpm/gnupg/"     # default del código
-sig_level = "optional"               # optional | required | never
+arch_keyring_dir = "/etc/pacman.d/gnupg/"
+sig_level = "required"               # optional | required | never
 color = true
 parallel_downloads = 10            # default
 # parallel_upgrade_extract = false # extracción paralela opt-in de upgrades seguros
 check_space = true
-alpm_hooks = true                    # false skips pacman-style .hook files
-# database_sig_level = "optional"    # fallback a sig_level
+alpm_hooks = false                   # opt-in pacman-style .hook files
+# database_sig_level = "required"    # fallback a sig_level
 # scriptlet_mode = "auto"            # auto | skip | require
+# scriptlet_allowlist = ["glibc"]    # opcional: solo estos globs en auto
+# arch_repositories = true           # añade core/extra/multilib con arch_mirrors
+# arch_mirrors = ["https://geo.mirror.pkgbuild.com/$repo/os/$arch"]
 # shell_integration = false          # shims en ~/.local/bin para roots no-root
 # architecture = "x86_64"            # autodetectado si no se define
 # hold_pkg = ["linux"]
@@ -285,7 +289,13 @@ Notas:
 - La validación de config rechaza `parallel_downloads = 0`, nombres de repo vacíos y
   repositorios sin servidores.
 - `sig_level` puede definirse globalmente o por repositorio; el valor por repo gana si está
-  presente.
+  presente. `arch_repositories = true` (o el perfil Kavrion `arch-compat`) añade
+  `core`/`extra`/`multilib` con `sig_level = "required"` y
+  `database_sig_level = "optional"` usando `arch_mirrors`/`arch_mirror`.
+- Al iniciar `sync`/transacciones, las claves públicas del keyring de Arch se
+  importan en `gpg_dir`; la verificación prueba el keyring de xpm y el de Arch.
+- `alpm_hooks` es `false` por defecto; `scriptlet_allowlist` permite acotar los
+  `.INSTALL` en modo `auto`.
 - Los repositorios añadidos por el usuario se guardan individualmente en
   `/etc/xpm.d/<name>.toml` y se gestionan con `xpm repo add/remove/list`.
 - Las variables de URL `$repo` y `$arch` se sustituyen en el momento del fetch.

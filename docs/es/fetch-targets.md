@@ -68,7 +68,8 @@ Estos repositorios vienen integrados en xpm y se configuran en `/etc/xpm.conf`.
 [[repo]]
 name = "x-repo"
 server = ["https://equislinux.github.io/x-repo/$arch"]
-sig_level = "optional"
+sig_level = "required"
+database_sig_level = "required"
 
 [[repo]]
 name = "core"
@@ -76,6 +77,8 @@ server = [
     "https://mirror.rackspace.com/archlinux/$repo/os/$arch",
     "https://mirrors.kernel.org/archlinux/$repo/os/$arch"
 ]
+sig_level = "required"
+database_sig_level = "optional"
 
 [[repo]]
 name = "extra"
@@ -83,6 +86,8 @@ server = [
     "https://mirror.rackspace.com/archlinux/$repo/os/$arch",
     "https://mirrors.kernel.org/archlinux/$repo/os/$arch"
 ]
+sig_level = "required"
+database_sig_level = "optional"
 ```
 
 ---

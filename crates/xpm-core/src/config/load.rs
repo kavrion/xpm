@@ -70,6 +70,30 @@ impl XpmConfig {
         Ok(())
     }
 
+    /// Add the official Arch repositories using the configured mirror list.
+    ///
+    /// Existing `[[repo]]` blocks always win: their mirrors and signature
+    /// levels are never overwritten. Arch repositories use package signatures
+    /// as `required` and database signatures as `optional` because official
+    /// Arch mirrors publish signed packages but do not ship `.db.sig`.
+    pub fn apply_arch_repositories(&mut self, enabled: bool) {
+        if !enabled {
+            return;
+        }
+        let mirrors = self.options.effective_arch_mirrors();
+        for name in DEFAULT_ARCH_REPOSITORIES {
+            if self.repositories.iter().any(|repo| repo.name == *name) {
+                continue;
+            }
+            self.repositories.push(Repository {
+                name: (*name).to_string(),
+                server: mirrors.clone(),
+                sig_level: Some(SigLevel::Required),
+                database_sig_level: Some(SigLevel::Optional),
+            });
+        }
+    }
+
     /// Apply CLI overrides to the configuration (root_dir, db_path, etc.).
     pub fn apply_overrides(
         &mut self,

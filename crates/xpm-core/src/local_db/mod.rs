@@ -38,6 +38,12 @@ pub const DEPENDS_FILE: &str = "depends";
 pub const PROVIDES_FILE: &str = "provides";
 /// File name of the package groups.
 pub const GROUPS_FILE: &str = "groups";
+/// File name of the declared conflicts.
+pub const CONFLICTS_FILE: &str = "conflicts";
+/// File name of the declared replacements.
+pub const REPLACES_FILE: &str = "replaces";
+/// File name of the declared optional dependencies.
+pub const OPTDEPENDS_FILE: &str = "optdepends";
 /// File name of the configuration-file list (`.PKGINFO` `backup` entries).
 pub const BACKUP_FILE: &str = "backup";
 /// File name of the package changelog stored by pacman-compatible databases.
@@ -58,8 +64,9 @@ pub(crate) use record::prepare_record;
 pub use backup::{read_backup_list, read_mtree, write_backup_list, write_mtree};
 pub use files::{read_files, render_files, write_file_list, write_files};
 pub use meta::{
-    read_changelog, read_depends, read_groups, read_origin, read_provides, read_version,
-    write_depends, write_groups, write_origin, write_provides,
+    read_changelog, read_conflicts, read_depends, read_groups, read_optdepends, read_origin,
+    read_provides, read_replaces, read_version, write_conflicts, write_depends, write_groups,
+    write_optdepends, write_origin, write_provides, write_replaces,
 };
 pub use mtree::{mtree_hash_map, mtree_paths};
 pub use record::{write_record, Record};

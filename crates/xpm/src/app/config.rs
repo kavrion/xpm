@@ -121,5 +121,23 @@ pub(crate) fn load(cli: &Cli) -> Result<(XpmConfig, PathBuf)> {
         }
     }
 
+    // Automatically add the official Arch repositories when configured (or
+    // when the active Kavrion profile requires them). Explicit [[repo]] blocks
+    // always keep precedence and are never overwritten.
+    let policy_arch_repositories =
+        xpm_core::kernel_policy::ActiveKernelPolicy::load(&config.options.root_dir)
+            .ok()
+            .flatten()
+            .and_then(|active| {
+                active
+                    .policy
+                    .profile(&active.profile)
+                    .ok()
+                    .map(|profile| profile.arch_repositories)
+            })
+            .unwrap_or(false);
+    let arch_repositories = config.options.arch_repositories || policy_arch_repositories;
+    config.apply_arch_repositories(arch_repositories);
+
     Ok((config, host_gpg_dir))
 }

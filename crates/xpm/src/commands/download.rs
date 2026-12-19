@@ -204,7 +204,7 @@ pub(super) fn verify_signatures_parallel(
     needed: bool,
     arch: &str,
     cache_dir: &Path,
-    keyring_path: &Path,
+    keyring_paths: &[PathBuf],
     default_sig_level: SigLevel,
     parallel: u32,
 ) -> Result<Vec<Option<Result<(), String>>>> {
@@ -275,11 +275,11 @@ pub(super) fn verify_signatures_parallel(
                 let Some(job) = jobs.get(job_index) else {
                     break;
                 };
-                let result = verify_remote_signature_any(
+                let result = verify_remote_signature_any_keyrings(
                     &job.dest,
                     &job.sig_urls,
                     job.sig_level,
-                    keyring_path,
+                    keyring_paths,
                     1,
                     job.sha256.as_deref(),
                 )

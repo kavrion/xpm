@@ -44,7 +44,9 @@ Then set the global policy:
 ```toml
 [options]
 gpg_dir = "/etc/xpm/gnupg/"
+arch_keyring_dir = "/etc/pacman.d/gnupg/"
 sig_level = "required"
+database_sig_level = "required"
 ```
 
 Or override one repository:

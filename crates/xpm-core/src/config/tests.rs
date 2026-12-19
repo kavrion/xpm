@@ -1,4 +1,5 @@
 use super::*;
+use std::fs;
 use std::io::Write;
 
 #[test]
@@ -8,9 +9,22 @@ fn test_default_config() {
     assert_eq!(config.options.db_path, PathBuf::from("/var/lib/xpm/"));
     assert_eq!(config.options.parallel_downloads, 10);
     assert_eq!(config.options.gpg_dir, PathBuf::from("/etc/xpm/gnupg/"));
-    assert!(config.options.alpm_hooks);
+    assert!(!config.options.alpm_hooks, "ALPM hooks are opt-in");
+    assert_eq!(config.options.sig_level, SigLevel::Required);
+    assert_eq!(
+        config
+            .options
+            .database_sig_level
+            .unwrap_or(config.options.sig_level),
+        SigLevel::Required
+    );
     assert_eq!(config.repositories.len(), 1);
     assert_eq!(config.repositories[0].name, "x");
+    assert_eq!(config.repositories[0].sig_level, Some(SigLevel::Required));
+    assert_eq!(
+        config.repositories[0].database_sig_level,
+        Some(SigLevel::Required)
+    );
 }
 
 #[test]
@@ -189,4 +203,106 @@ server = ["https://mirror.example.com/core"]
 
     let result = XpmConfig::load(tmpfile.path());
     assert!(result.is_err());
+}
+
+#[test]
+fn arch_repositories_and_mirrors_are_applied_without_overwriting_user_repos() {
+    let toml_content = r#"
+[options]
+arch_repositories = true
+arch_mirrors = ["https://mirror.example/arch/$repo/os/$arch"]
+scriptlet_allowlist = ["glibc", "systemd*"]
+
+[[repo]]
+name = "x"
+server = ["file:///srv/x"]
+sig_level = "required"
+database_sig_level = "required"
+"#;
+    let mut tmpfile = tempfile::NamedTempFile::new().unwrap();
+    tmpfile.write_all(toml_content.as_bytes()).unwrap();
+    let mut config = XpmConfig::load(tmpfile.path()).unwrap();
+    assert_eq!(
+        config.options.scriptlet_allowlist,
+        vec!["glibc".to_string(), "systemd*".to_string()]
+    );
+
+    config.apply_arch_repositories(true);
+    let names: Vec<&str> = config
+        .repositories
+        .iter()
+        .map(|repo| repo.name.as_str())
+        .collect();
+    assert_eq!(names, vec!["x", "core", "extra", "multilib"]);
+    let core = config
+        .repositories
+        .iter()
+        .find(|repo| repo.name == "core")
+        .unwrap();
+    assert_eq!(
+        core.server,
+        vec!["https://mirror.example/arch/$repo/os/$arch"]
+    );
+    assert_eq!(core.sig_level, Some(SigLevel::Required));
+    assert_eq!(core.database_sig_level, Some(SigLevel::Optional));
+
+    // Calling again is idempotent and keeps an explicit user repo.
+    config.apply_arch_repositories(true);
+    assert_eq!(
+        config
+            .repositories
+            .iter()
+            .filter(|repo| repo.name == "core")
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn arch_mirrors_use_safe_defaults_and_single_alias() {
+    let mut config = XpmConfig::default();
+    config.options.arch_mirror = Some("https://single.example/$repo/os/$arch".into());
+    config.options.arch_mirrors = vec!["https://second.example/$repo/os/$arch".into()];
+    assert_eq!(
+        config.options.effective_arch_mirrors(),
+        vec![
+            "https://single.example/$repo/os/$arch".to_string(),
+            "https://second.example/$repo/os/$arch".to_string()
+        ]
+    );
+
+    config.options.arch_mirror = None;
+    config.options.arch_mirrors.clear();
+    assert_eq!(
+        config.options.effective_arch_mirrors(),
+        DEFAULT_ARCH_MIRRORS
+            .iter()
+            .map(|mirror| (*mirror).to_string())
+            .collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn keyring_paths_try_native_and_arch_trust_stores() {
+    let tmp = tempfile::TempDir::new().unwrap();
+    let xpm_dir = tmp.path().join("xpm-gnupg");
+    let arch_dir = tmp.path().join("arch-gnupg");
+    fs::create_dir_all(&xpm_dir).unwrap();
+    fs::create_dir_all(&arch_dir).unwrap();
+    fs::write(xpm_dir.join("trustedkeys.gpg"), b"xpm").unwrap();
+    fs::write(arch_dir.join("pubring.kbx"), b"arch").unwrap();
+
+    let options = GeneralOptions {
+        gpg_dir: xpm_dir.clone(),
+        arch_keyring_dir: arch_dir.clone(),
+        ..Default::default()
+    };
+    assert_eq!(
+        options.keyring_paths(),
+        vec![
+            xpm_dir.join("trustedkeys.gpg"),
+            arch_dir.join("pubring.kbx")
+        ]
+    );
+    assert_eq!(options.keyring_paths().len(), 2);
 }

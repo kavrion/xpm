@@ -18,6 +18,7 @@ fn test_context(op_type: OperationType) -> (TempDir, TempDir, HookContext) {
         save_configs: true,
         shell_integration: false,
         scriptlet_mode: ScriptletMode::Auto,
+        scriptlet_allowlist: Vec::new(),
         kernel_policy: None,
         metadata: None,
         transaction_paths: None,
@@ -467,6 +468,7 @@ fn install_v1(root: &Path, db: &Path, version: &str, files: &[(&str, &[u8])], ba
         save_configs: true,
         shell_integration: false,
         scriptlet_mode: ScriptletMode::Auto,
+        scriptlet_allowlist: Vec::new(),
         kernel_policy: None,
         metadata: None,
         transaction_paths: None,
@@ -489,6 +491,7 @@ fn upgrade_context(root: &Path, db: &Path, pkg: PathBuf, from: &str, to: &str) -
         save_configs: true,
         shell_integration: false,
         scriptlet_mode: ScriptletMode::Auto,
+        scriptlet_allowlist: Vec::new(),
         kernel_policy: None,
         metadata: None,
         transaction_paths: None,
@@ -650,6 +653,7 @@ fn remove_keeps_modified_config_as_pacsave() {
         save_configs: true,
         shell_integration: false,
         scriptlet_mode: ScriptletMode::Auto,
+        scriptlet_allowlist: Vec::new(),
         kernel_policy: None,
         metadata: None,
         transaction_paths: None,
@@ -691,6 +695,7 @@ fn remove_nosave_deletes_modified_config() {
         save_configs: false,
         shell_integration: false,
         scriptlet_mode: ScriptletMode::Auto,
+        scriptlet_allowlist: Vec::new(),
         kernel_policy: None,
         metadata: None,
         transaction_paths: None,
@@ -731,6 +736,7 @@ fn remove_unmodified_config_deletes_it() {
         save_configs: true,
         shell_integration: false,
         scriptlet_mode: ScriptletMode::Auto,
+        scriptlet_allowlist: Vec::new(),
         kernel_policy: None,
         metadata: None,
         transaction_paths: None,
@@ -908,5 +914,54 @@ fn no_policy_runs_scriptlet_in_auto_mode() {
         marker.exists(),
         "a missing policy must not skip the scriptlet"
     );
+    let _ = fs::remove_file(marker);
+}
+
+#[test]
+fn scriptlet_allowlist_skips_unlisted_packages_in_auto() {
+    let (_root, db_tmp, mut ctx) = test_context(OperationType::Install);
+    ctx.pkg_file = None;
+    ctx.root_dir = PathBuf::from("/");
+    ctx.kernel_policy = None;
+    ctx.scriptlet_allowlist = vec!["allowed-*".to_string()];
+
+    let marker = std::env::temp_dir().join(format!(
+        "xpm-allowlist-scriptlet-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    ));
+    let _ = fs::remove_file(&marker);
+
+    let pkg_dir = db_tmp.path().join(&ctx.pkg_name);
+    fs::create_dir_all(&pkg_dir).expect("create pkg dir");
+    fs::write(
+        pkg_dir.join("install"),
+        format!("post_install() {{ touch '{}'; }}\n", marker.display()),
+    )
+    .expect("write install script");
+
+    ctx.scriptlet_mode = ScriptletMode::Auto;
+    PostScriptletHook.run(&ctx).expect("allowlist skip");
+    assert!(
+        !marker.exists(),
+        "an unlisted package must not run its scriptlet in auto mode"
+    );
+
+    ctx.pkg_name = "allowed-pkg".to_string();
+    ctx.scriptlet_allowlist = vec!["allowed-*".to_string()];
+    let allowed_dir = db_tmp.path().join(&ctx.pkg_name);
+    fs::create_dir_all(&allowed_dir).expect("allowed dir");
+    fs::write(
+        allowed_dir.join("install"),
+        format!("post_install() {{ touch '{}'; }}\n", marker.display()),
+    )
+    .expect("write allowed script");
+    PostScriptletHook
+        .run(&ctx)
+        .expect("allowlisted package runs");
+    assert!(marker.exists(), "allowlisted scriptlet must run");
     let _ = fs::remove_file(marker);
 }

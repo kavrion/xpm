@@ -8,9 +8,22 @@ comandos es [`cli.md`](cli.md); los detalles de configuración están en
 xpm verifica firmas OpenPGP separadas mediante el binario `gpg` del sistema y
 el keyring/keyboxd configurado. `sig_level` y `database_sig_level` controlan el
 enforcement `required` / `optional` / `never`, globalmente y por repositorio.
+El default de producción es `required` para ambos (con `database_sig_level`
+heredando de `sig_level` si se omite); los repositorios oficiales de Arch
+declaran `sig_level = "required"` y `database_sig_level = "optional"` porque
+los mirrors publican paquetes firmados pero no `*.db.sig`.
 Las verificaciones de paquetes correctas se cachean en
 `<artifact>.sig.verified` y se reutilizan mientras no cambien el paquete, la
 firma y el trust store.
+
+## Keyring de Arch y rotación
+
+xpm mantiene su keyring nativo en `/etc/xpm/gnupg` y acepta como trust store
+adicional el keyring de Arch (`/etc/pacman.d/gnupg`). Antes de `sync` y de las
+transacciones, xpm exporta las claves públicas de Arch y las importa en su
+home GnuPG (`arch_keyring_dir` configurable). Solo se manejan claves públicas;
+las claves privadas nunca se copian. Si la rotación no puede escribir en el
+home, la verificación sigue intentando ambos keyrings.
 
 ## Resolución del keyring
 
@@ -46,7 +59,9 @@ Después configura la política global:
 ```toml
 [options]
 gpg_dir = "/etc/xpm/gnupg/"
+arch_keyring_dir = "/etc/pacman.d/gnupg/"
 sig_level = "required"
+database_sig_level = "required"
 ```
 
 O sobreescribe un repositorio concreto:

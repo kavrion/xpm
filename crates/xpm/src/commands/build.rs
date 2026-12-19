@@ -72,6 +72,7 @@ pub(super) fn cmd_build(config: &XpmConfig, args: &cli::BuildArgs, no_confirm: b
             ignore_groups: Vec::new(),
             assume_installed: Vec::new(),
             force: false,
+            origin: None,
         };
         cmd_install(config, &install_args, no_confirm)?;
     }

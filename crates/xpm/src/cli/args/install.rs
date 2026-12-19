@@ -45,4 +45,9 @@ pub struct InstallArgs {
     /// Override kernel policy block rules for this install (never denials or signatures).
     #[arg(long)]
     pub force: bool,
+
+    /// Origin recorded in the local database for local package files
+    /// (for example `aur` for packages built by xpm-aur).
+    #[arg(long, value_name = "ORIGIN")]
+    pub origin: Option<String>,
 }

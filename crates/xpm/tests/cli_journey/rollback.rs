@@ -21,7 +21,8 @@ fn rollback_last_dry_run_and_execute_downgrade() {
     );
     assert_eq!(fixture.read_db_version("hello"), "1.0-1");
 
-    // Real rollback: the cached 0.9-1 must replace the installed 1.0-1.
+    // Real rollback: the cached 0.9-1 payload must replace the installed
+    // 1.0-1 files and database record.
     let run = fixture.run(&["rollback", "--last"]);
     assert!(
         run.status.success(),
@@ -29,6 +30,10 @@ fn rollback_last_dry_run_and_execute_downgrade() {
         String::from_utf8_lossy(&run.stderr)
     );
     assert_eq!(fixture.read_db_version("hello"), "0.9-1");
+    assert_eq!(
+        fs::read_to_string(fixture.root.join("usr/share/hello.txt")).expect("rolled back payload"),
+        "hello 0.9-1\n"
+    );
 
     // A new journal entry documents the rollback.
     let history = fixture.run(&["history", "--json"]);
@@ -53,5 +58,48 @@ fn rollback_reports_missing_cache_file() {
         "unexpected error: {stderr}"
     );
     // Nothing changed.
+    assert_eq!(fixture.read_db_version("hello"), "1.0-1");
+}
+
+#[test]
+fn rollback_undo_install_removes_installed_payload() {
+    let fixture = Fixture::new();
+    let package = fixture.cache_package("hello", "1.0-1");
+    let install = fixture.run(&["install", package.to_str().unwrap()]);
+    assert!(
+        install.status.success(),
+        "install failed: {}",
+        String::from_utf8_lossy(&install.stderr)
+    );
+    assert!(fixture.root.join("usr/share/hello.txt").is_file());
+
+    let rollback = fixture.run(&["rollback", "--last"]);
+    assert!(
+        rollback.status.success(),
+        "rollback failed: {}",
+        String::from_utf8_lossy(&rollback.stderr)
+    );
+    assert!(
+        !fixture.root.join("usr/share/hello.txt").exists(),
+        "undoing an install must remove its payload files"
+    );
+    assert!(!fixture.local_db().join("hello").exists());
+}
+
+#[test]
+fn install_records_custom_origin_without_extra_metadata() {
+    let fixture = Fixture::new();
+    let package = fixture.cache_package("hello", "1.0-1");
+    let install = fixture.run(&["install", "--origin", "aur", package.to_str().unwrap()]);
+    assert!(
+        install.status.success(),
+        "install failed: {}",
+        String::from_utf8_lossy(&install.stderr)
+    );
+    assert_eq!(
+        fixture.read_db_origin("hello"),
+        "aur",
+        "xpm install --origin must persist AUR provenance in the local DB"
+    );
     assert_eq!(fixture.read_db_version("hello"), "1.0-1");
 }

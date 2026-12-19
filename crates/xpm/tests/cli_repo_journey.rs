@@ -394,3 +394,32 @@ fn invalid_signature_is_reported_before_package_metadata_is_parsed() {
         "metadata must not be parsed for an invalid signature: {stderr}"
     );
 }
+
+#[test]
+fn unsigned_repository_is_rejected_by_default() {
+    let server = TestServer::start();
+    let fixture = Fixture::new(&server.base_url);
+    let arch = fixture.arch.clone();
+    let db_url = format!("/x/{arch}/test.db");
+    server.set(&db_url, build_db("hello", "1.0-1"));
+
+    // Remove the fixture's explicit sig_level = "never" so the production
+    // default (required signatures) applies.
+    let config = fs::read_to_string(&fixture.config).expect("config");
+    fs::write(
+        &fixture.config,
+        config.replace("sig_level = \"never\"\n", ""),
+    )
+    .expect("config without sig_level");
+
+    let sync = fixture.run(&["sync"]);
+    assert!(
+        !sync.status.success(),
+        "unsigned repo must not sync with default required signatures"
+    );
+    let stderr = String::from_utf8_lossy(&sync.stderr);
+    assert!(
+        stderr.contains("signature required") || stderr.contains("signature"),
+        "unexpected sync error: {stderr}"
+    );
+}

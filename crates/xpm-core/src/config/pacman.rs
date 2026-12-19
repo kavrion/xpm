@@ -48,9 +48,14 @@ impl XpmConfig {
             parallel_downloads: pacman.options.parallel_downloads.max(1),
             parallel_upgrade_extract: false,
             check_space: pacman.options.check_space,
-            alpm_hooks: true,
+            alpm_hooks: false,
             shell_integration: false,
             scriptlet_mode: ScriptletMode::Auto,
+            scriptlet_allowlist: Vec::new(),
+            arch_repositories: false,
+            arch_mirrors: Vec::new(),
+            arch_mirror: None,
+            arch_keyring_dir: PathBuf::from(PACMAN_GPG_DIR),
         };
 
         let repositories = pacman

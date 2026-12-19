@@ -72,6 +72,7 @@ pub(super) fn cmd_bootstrap(
         ignore_groups: Vec::new(),
         assume_installed: Vec::new(),
         force: false,
+        origin: None,
     };
     boot.options.scriptlet_mode = xpm_core::hooks::ScriptletMode::Skip;
     cmd_install(&boot, &base, true)?;
@@ -93,6 +94,7 @@ pub(super) fn cmd_bootstrap(
         ignore_groups: Vec::new(),
         assume_installed: Vec::new(),
         force: false,
+        origin: None,
     };
     boot.options.scriptlet_mode = xpm_core::hooks::ScriptletMode::Auto;
     cmd_install(&boot, &install, true)?;
@@ -116,7 +118,9 @@ pub(super) fn cmd_bootstrap(
     // are deliberately never copied. The target always uses the native xpm
     // keyring path, even when compatibility mode read the host pacman keyring.
     let host_gpg = boot.options.effective_gpg_dir();
-    copy_public_keyring(&host_gpg, &root.join("etc/xpm/gnupg"))?;
+    let target_gpg = root.join("etc/xpm/gnupg");
+    copy_public_keyring(&host_gpg, &target_gpg)?;
+    let _ = xpm_core::keyring::refresh_arch_keyring(&boot.options.arch_keyring_dir, &target_gpg);
 
     // Make the new root self-contained for xpm itself: tools inside the
     // chroot (including the makepkg pacman shim) must not fall back to a
@@ -132,7 +136,15 @@ pub(super) fn cmd_bootstrap(
         "parallel_downloads = {}\n",
         boot.options.parallel_downloads.max(1)
     ));
-    conf.push_str("sig_level = \"optional\"\n");
+    let global_sig = boot.options.sig_level;
+    conf.push_str(&format!("sig_level = \"{}\"\n", sig_level_name(global_sig)));
+    if let Some(level) = boot.options.database_sig_level {
+        conf.push_str(&format!(
+            "database_sig_level = \"{}\"\n",
+            sig_level_name(level)
+        ));
+    }
+    conf.push_str(&format!("alpm_hooks = {}\n", boot.options.alpm_hooks));
     for repo in &boot.repositories {
         conf.push_str("\n[[repo]]\n");
         conf.push_str(&format!("name = \"{}\"\n", repo.name));
@@ -141,6 +153,15 @@ pub(super) fn cmd_bootstrap(
             conf.push_str(&format!("  \"{}\",\n", server));
         }
         conf.push_str("]\n");
+        if let Some(level) = repo.sig_level {
+            conf.push_str(&format!("sig_level = \"{}\"\n", sig_level_name(level)));
+        }
+        if let Some(level) = repo.database_sig_level {
+            conf.push_str(&format!(
+                "database_sig_level = \"{}\"\n",
+                sig_level_name(level)
+            ));
+        }
     }
     let conf_path = root.join("etc/xpm.conf");
     if let Some(parent) = conf_path.parent() {
@@ -151,6 +172,14 @@ pub(super) fn cmd_bootstrap(
 
     println!(":: Bootstrap complete: {}", root.display());
     Ok(())
+}
+
+fn sig_level_name(level: xpm_core::config::SigLevel) -> &'static str {
+    match level {
+        xpm_core::config::SigLevel::Required => "required",
+        xpm_core::config::SigLevel::Optional => "optional",
+        xpm_core::config::SigLevel::Never => "never",
+    }
 }
 
 #[cfg(test)]

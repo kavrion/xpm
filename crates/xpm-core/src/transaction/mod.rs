@@ -50,6 +50,7 @@ pub struct Transaction {
     shell_integration: bool,
     save_configs: bool,
     scriptlet_mode: ScriptletMode,
+    scriptlet_allowlist: Vec<String>,
     kernel_policy: Option<Arc<KernelPolicy>>,
     parallel_upgrade_extract: bool,
     metadata_cache: std::collections::HashMap<PathBuf, Arc<PackageMetadata>>,
@@ -82,6 +83,7 @@ impl Transaction {
             shell_integration: false,
             save_configs: true,
             scriptlet_mode: ScriptletMode::Auto,
+            scriptlet_allowlist: Vec::new(),
             kernel_policy: None,
             parallel_upgrade_extract: false,
             metadata_cache: std::collections::HashMap::new(),
@@ -107,6 +109,12 @@ impl Transaction {
 
     pub fn set_scriptlet_mode(&mut self, mode: ScriptletMode) {
         self.scriptlet_mode = mode;
+    }
+
+    /// Restrict `.INSTALL` scriptlets in `auto` mode to packages matching one
+    /// of these glob patterns. An empty list allows every package.
+    pub fn set_scriptlet_allowlist(&mut self, patterns: Vec<String>) {
+        self.scriptlet_allowlist = patterns;
     }
 
     /// Attach the Kavrion kernel policy to the transaction. It is available to

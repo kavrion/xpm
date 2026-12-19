@@ -28,6 +28,7 @@ pub(super) fn run(config: &XpmConfig, args: &cli::UpgradeArgs, plan: UpgradePlan
         config.options.shell_integration && config.options.root_dir != Path::new("/"),
     );
     tx.set_scriptlet_mode(config.options.scriptlet_mode);
+    tx.set_scriptlet_allowlist(config.options.scriptlet_allowlist.clone());
     if let Some(policy) = active_kernel_policy(config)? {
         tx.set_kernel_policy(policy.policy);
     }
@@ -41,7 +42,7 @@ pub(super) fn run(config: &XpmConfig, args: &cli::UpgradeArgs, plan: UpgradePlan
         .iter()
         .map(|item| (item.repo.clone(), item.entry.clone(), item.is_new))
         .collect();
-    let keyring_path = config.options.keyring_path();
+    let keyring_paths = config.options.keyring_paths();
     let mirrors = prefetch_downloads(
         &resolved,
         &HashMap::new(),
@@ -58,7 +59,7 @@ pub(super) fn run(config: &XpmConfig, args: &cli::UpgradeArgs, plan: UpgradePlan
         false,
         &arch,
         cache_dir,
-        &keyring_path,
+        &keyring_paths,
         config.options.sig_level,
         config.options.parallel_downloads,
     )?;
@@ -127,11 +128,11 @@ pub(super) fn run(config: &XpmConfig, args: &cli::UpgradeArgs, plan: UpgradePlan
                 .collect();
             sig_urls.retain(|url| url != &format!("{mirror}.sig"));
             sig_urls.insert(0, format!("{mirror}.sig"));
-            verify_remote_signature_any(
+            verify_remote_signature_any_keyrings(
                 &dest,
                 &sig_urls,
                 sig_level,
-                &keyring_path,
+                &keyring_paths,
                 1,
                 entry.sha256sum.as_deref(),
             )

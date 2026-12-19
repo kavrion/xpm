@@ -256,14 +256,18 @@ db_path = "/var/lib/xpm/"
 cache_dir = "/var/cache/xpm/pkg/"
 log_file = "/var/log/xpm.log"
 gpg_dir = "/etc/xpm/gnupg/"     # code default
-sig_level = "optional"               # optional | required | never
+arch_keyring_dir = "/etc/pacman.d/gnupg/"
+sig_level = "required"               # optional | required | never
 color = true
 parallel_downloads = 10            # default
 # parallel_upgrade_extract = false # opt-in safe-upgrade extraction
 check_space = true
-alpm_hooks = true                    # false skips pacman-style .hook files
-# database_sig_level = "optional"    # falls back to sig_level
+alpm_hooks = false                   # opt-in pacman-style .hook files
+# database_sig_level = "required"    # falls back to sig_level
 # scriptlet_mode = "auto"            # auto | skip | require
+# scriptlet_allowlist = ["glibc"]    # optional: only these globs in auto
+# arch_repositories = true           # add core/extra/multilib with arch_mirrors
+# arch_mirrors = ["https://geo.mirror.pkgbuild.com/$repo/os/$arch"]
 # shell_integration = false          # ~/.local/bin shims for non-root roots
 # architecture = "x86_64"            # auto-detected if unset
 # hold_pkg = ["linux"]
@@ -286,6 +290,13 @@ Notes:
 - Config validation rejects `parallel_downloads = 0`, empty repository names, and repositories
   without servers.
 - `sig_level` can be set globally or per repository; the per-repo value wins when present.
+  `arch_repositories = true` (or the Kavrion `arch-compat` profile) adds
+  `core`/`extra`/`multilib` with `sig_level = "required"` and
+  `database_sig_level = "optional"` using `arch_mirrors`/`arch_mirror`.
+- On `sync`/transactions, Arch public keys are imported into `gpg_dir`;
+  verification tries both the xpm keyring and the Arch keyring.
+- `alpm_hooks` defaults to `false`; `scriptlet_allowlist` restricts `.INSTALL`
+  scriptlets in `auto` mode.
 - User-added repositories are stored individually in `/etc/xpm.d/<name>.toml` and managed with
   `xpm repo add/remove/list`.
 - URL variables `$repo` and `$arch` are substituted at fetch time.
