@@ -176,6 +176,14 @@ Flags habituales: `--chroot`, `--chroot-dir PATH`, `--chroot-install PKG`,
 `--json PATH`, `--pkgdest`, `--srcdest`, `--builddir`. Lo que va tras `--`
 se pasa a makepkg. La tabla completa está en [`cli.md`](cli.md).
 
+En `--chroot`, cada build usa una copia desechable de la plantilla
+`base-devel`: snapshot btrfs, reflink, overlayfs o copia completa, en ese
+orden. La sonda de reflink ejecuta `cp -a --reflink=always <plantilla> <root>`
+con stderr capturado; si el sistema de archivos no soporta `FICLONE`
+(`EOPNOTSUPP`, por ejemplo ext4 o tmpfs), se descarta la copia parcial y se
+prueba overlayfs; si el montaje overlay tampoco está disponible, se hace una
+copia completa con `cp -a` y se informa de que es más lenta pero correcta.
+
 ### `bootstrap` — Preparar un root vacío
 
 Prepara el root destino e instala el sistema base con xpm, sin pacman ni

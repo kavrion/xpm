@@ -83,20 +83,39 @@ pub(super) fn snapshot(template: &Path, root: &Path) -> BuildResult<bool> {
         .args(["subvolume", "snapshot"])
         .arg(template)
         .arg(root)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
         .status()
         .map_err(|err| BuildError::Command(format!("btrfs snapshot: {err}")))?;
     Ok(status.success())
 }
 
+/// Try a reflink copy of the whole template.
+///
+/// `cp --reflink=always` fails loudly on filesystems without `FICLONE` (ext4,
+/// tmpfs, ...). The probe is best-effort: stderr is captured so the caller's
+/// fallback chain (overlay, then a plain copy) does not look like an error.
 pub(super) fn reflink(template: &Path, root: &Path) -> bool {
     remove_tree(root);
-    let status = root_command("cp")
+    let output = root_command("cp")
         .args(["-a", "--reflink=always"])
         .arg(template)
         .arg(root)
-        .status();
-    if matches!(status, Ok(status) if status.success()) {
-        return true;
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .output();
+    match output {
+        Ok(output) if output.status.success() => return true,
+        Ok(output) => {
+            let reason = String::from_utf8_lossy(&output.stderr);
+            let reason = reason.trim();
+            if !reason.is_empty() {
+                tracing::debug!(%reason, "reflink clone unavailable; trying the next copy strategy");
+            }
+        }
+        Err(err) => {
+            tracing::debug!(%err, "could not run cp for the reflink probe");
+        }
     }
     remove_tree(root);
     false
@@ -120,6 +139,8 @@ pub(super) fn overlay(template: &Path, work: &Path, root: &Path) -> bool {
     let status = root_command("mount")
         .args(["-t", "overlay", "overlay", "-o", &options])
         .arg(root)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
         .status();
     if matches!(status, Ok(status) if status.success()) {
         return true;

@@ -173,6 +173,14 @@ Common flags: `--chroot`, `--chroot-dir PATH`, `--chroot-install PKG`,
 `--json PATH`, `--pkgdest`, `--srcdest`, `--builddir`. Remaining arguments
 after `--` go to makepkg. See [`cli.md`](cli.md) for the full table.
 
+In `--chroot` mode each build uses a disposable copy of the `base-devel`
+template: btrfs snapshot, reflink, overlayfs or a full copy, in that order.
+The reflink probe runs `cp -a --reflink=always <template> <root>` with stderr
+captured; filesystems without `FICLONE` support (`EOPNOTSUPP`, for example
+ext4 or tmpfs) clean up the partial copy and fall through to overlayfs. If
+the overlay mount is unavailable too, a plain `cp -a` copy is made and the
+slower-but-correct fallback is reported once.
+
 ### `bootstrap` — Bootstrap an empty root
 
 Prepare the target root and install the base system with xpm, without pacman or
