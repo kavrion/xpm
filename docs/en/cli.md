@@ -551,6 +551,14 @@ xpm build [DIR] [OPTIONS] [-- MAKEPKG_ARGS...]
 | `--json` | `PATH` | Write the build result as JSON |
 | `--` | | Pass the remaining arguments to makepkg |
 
+Clean-chroot builds (`--chroot`) choose their build job count from available
+memory: a positive integer `XPM_BUILD_JOBS` overrides the heuristic; otherwise
+jobs are `1` when `MemTotal` is below 10 GiB, `min(CPUs, 4)` below 16 GiB and
+`min(CPUs, 8)` otherwise. The value is exported to makepkg as
+`MAKEFLAGS=-j<jobs>`, `CARGO_BUILD_JOBS` and `CMAKE_BUILD_PARALLEL_LEVEL`. This
+applies to `xpm build --chroot`/`xpm-makepkg` clean chroots, not to direct
+non-chroot `makepkg` runs.
+
 **Examples:**
 
 ```bash
@@ -864,6 +872,7 @@ rendering.
 | `XPM_PACMAN_SHIM` | Set to `0` to disable the temporary pacman query shim used by ALPM hooks |
 | `XPM_ALPM_HOOKS_NO_CHROOT` | Set to `1` to run ALPM hooks without chrooting into `--root` |
 | `XPM_EXTRACT_WORKERS` | Override the extraction worker cap (default: `min(available CPUs, 8)`) |
+| `XPM_BUILD_JOBS` | Positive integer override for clean-chroot build jobs (`xpm build --chroot`); otherwise `1` below 10 GiB RAM, `min(CPUs, 4)` below 16 GiB, `min(CPUs, 8)` otherwise |
 | `XPM_NO_PROGRESS` | Disable progress rendering (`1`) |
 | `X_GEN_STATE` | Generations state directory (default `<root>/var/lib/x`) used by `history`/`diff` |
 | `RUST_LOG` | Set logging verbosity (e.g., `debug`, `trace`) |

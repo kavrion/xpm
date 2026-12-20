@@ -21,6 +21,9 @@ fn makepkg_environment_forces_pkgext_and_forwards_caches() {
     let mut options = options();
     let env = makepkg_environment(&options);
     assert!(env.contains("PKGEXT=.pkg.tar.zst"));
+    assert!(env.contains("CARGO_BUILD_JOBS="));
+    assert!(env.contains("CMAKE_BUILD_PARALLEL_LEVEL="));
+    assert!(env.contains("MAKEFLAGS=-j"));
     assert!(!env.contains("SRCDEST=/srcdest"));
     assert!(!env.contains("BUILDDIR=/builddir"));
 

@@ -184,6 +184,13 @@ con stderr capturado; si el sistema de archivos no soporta `FICLONE`
 prueba overlayfs; si el montaje overlay tampoco está disponible, se hace una
 copia completa con `cp -a` y se informa de que es más lenta pero correcta.
 
+Los builds en chroot limpio eligen los jobs según la memoria del host: un entero
+positivo en `XPM_BUILD_JOBS` anula la heurística; en caso contrario son `1` con
+menos de 10 GiB, `min(CPUs, 4)` con menos de 16 GiB y `min(CPUs, 8)` en el
+resto. El número de jobs se exporta dentro del chroot como
+`MAKEFLAGS=-j<jobs>`, `CARGO_BUILD_JOBS` y `CMAKE_BUILD_PARALLEL_LEVEL`; las
+ejecuciones directas de `makepkg` sin chroot no se ven afectadas.
+
 ### `bootstrap` — Preparar un root vacío
 
 Prepara el root destino e instala el sistema base con xpm, sin pacman ni
@@ -685,8 +692,9 @@ raíz de instalación no es `/`, xpm activa la integración de shell y crea shim
 `RUST_LOG` se respeta a través del `EnvFilter` de `tracing-subscriber` para controlar la
 verbosidad de los logs. [`cli.md`](cli.md) documenta además `XPM_HOOKS_DIR`,
 `XPM_ALPM_HOOKS_DIRS`, `XPM_PACMAN_SHIM`, `XPM_ALPM_HOOKS_NO_CHROOT`,
-`XPM_EXTRACT_WORKERS`, `XPM_NO_PROGRESS` y `X_GEN_STATE`. `XPM_CONFIG`,
-`XPM_CACHE_DIR` y `NO_COLOR` no los lee xpm; usa `--config`, `--cachedir` y `--no-color`.
+`XPM_EXTRACT_WORKERS`, `XPM_BUILD_JOBS` (override de jobs de build en chroot
+limpio), `XPM_NO_PROGRESS` y `X_GEN_STATE`. `XPM_CONFIG`, `XPM_CACHE_DIR` y
+`NO_COLOR` no los lee xpm; usa `--config`, `--cachedir` y `--no-color`.
 
 Códigos de salida actuales: `0` éxito, `1` fallo de runtime (paquete no encontrado,
 resolver/conflicto, firma, transacción, check, etc.) y `2` error de uso del CLI (clap).

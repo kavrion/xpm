@@ -32,8 +32,10 @@ El directorio del keyring se resuelve en runtime:
 2. el keyring nativo `/etc/xpm/gnupg`;
 3. el valor configurado de nuevo (útil para el mensaje de error).
 
-El keyring de pacman solo se usa cuando se configura explícitamente, por
-compatibilidad.
+El keyring de Arch en `/etc/pacman.d/gnupg` (`arch_keyring_dir`) es un trust
+store adicional: la verificación prueba primero el keyring de xpm y después el
+de Arch cuando está presente. La base local de pacman sigue siendo un opt-in
+explícito de compatibilidad.
 
 ## Bootstrap de repositorio firmado
 

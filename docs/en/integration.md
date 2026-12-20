@@ -18,8 +18,8 @@ Source code → XBUILD recipe → xpkg build → .xp package → xpm install →
 ```
 
 1. A developer writes an XBUILD (TOML) or PKGBUILD recipe describing the package.
-2. `xpkg build` reads the recipe, downloads sources, compiles in an isolated environment (fakeroot), produces a `.xp` archive (tar.zst), and optionally signs it with OpenPGP.
-3. `xpkg repo-add` adds the package to a repository database.
+2. `xpkg build` reads the recipe, downloads sources, compiles in an isolated environment (fakeroot), produces a `.xp` archive (tar.zst), and optionally signs it with OpenPGP (`--sign` or `sign = true`).
+3. `xpkg repo-add` adds the package to a repository database and `--sign` signs the database artifacts.
 4. The repository (containing `.xp` + `.sig` + database files) is uploaded to a static HTTP server.
 5. On the target system, `xpm sync` downloads repository metadata.
 6. `xpm install <package>` or `xpm upgrade` downloads the `.xp` file, verifies the signature, extracts files, executes `.INSTALL` scriptlets, and registers the package in the local database.
@@ -56,15 +56,15 @@ Scriptlets receive environment variables:
 
 ## Signature Verification
 
-1. `xpkg sign` signs the `.xp` package and produces `.xp.sig` (detached OpenPGP signature).
-2. The public signing key is distributed via `trustedkeys.gpg` in the repository.
-3. `xpm` loads the keyring from `gpg_dir` (default `/etc/xpm/gnupg/`).
-4. During `sync` and `install`, `xpm` verifies detached signatures against the keyring.
-5. `sig_level` controls enforcement: `optional` (log warnings), `required` (fail on missing/invalid).
+1. `xpkg build --sign` signs the `.xp` package and produces `.xp.sig` (detached OpenPGP signature); `sign = true` in `xpkg.conf` does the same during a normal build.
+2. `xpkg repo-add --sign` signs the database, files database and history index (`sign_key` in `xpkg.conf` signs them on subsequent updates too). Public keys only are distributed: `trustedkeys.gpg` in the repository and the native xpm keyring at `/etc/xpm/gnupg`.
+3. xpm uses `/etc/xpm/gnupg` as its native keyring and the Arch keyring at `/etc/pacman.d/gnupg` (`arch_keyring_dir`) as an additional trust store. Before `sync`/transactions it exports public Arch certificates and imports them into the xpm keyring; private keys are never copied, and verification still tries both keyrings if rotation cannot write.
+4. During `sync` and `install`, xpm verifies detached signatures against the available trust stores.
+5. `sig_level` controls enforcement: `optional` (log warnings), `required` (fail on missing/invalid). The pacman local database remains an explicit compatibility opt-in.
 
 ## Repository Database
 
-`xpkg repo-add` creates and manages ALPM-compatible repository databases (`.db.tar.gz` + `.files.tar.gz`) with extended metadata:
+`xpkg repo-add` creates and manages ALPM-compatible repository databases (`.db.tar.zst` + `.files.tar.zst` by default; `.db.tar.gz` and `.db.tar.xz` are also supported) with extended metadata:
 
 | Field | Standard ALPM | xpkg extension |
 |-------|--------------|----------------|
@@ -93,10 +93,10 @@ Scriptlets receive environment variables:
 ```bash
 # Developer machine
 xpkg build                 # produces hello-1.0.0-1-x86_64.xp
-scp hello-1.0.0-1-x86_64.xp user@target:/tmp
+scp hello-1.0.0-1-x86_64.xp user@target:
 
-# Target machine
-sudo xpm install /tmp/hello-1.0.0-1-x86_64.xp
+# Target machine (in the login directory)
+sudo xpm install hello-1.0.0-1-x86_64.xp
 ```
 
 ### Build and publish to a repository
@@ -104,7 +104,7 @@ sudo xpm install /tmp/hello-1.0.0-1-x86_64.xp
 ```bash
 # Developer machine
 xpkg build
-xpkg repo-add /repo/x/x86_64/x.db.tar.gz hello-1.0.0-1-x86_64.xp
+xpkg repo-add /repo/x/x86_64/x.db.tar.zst hello-1.0.0-1-x86_64.xp
 # Upload /repo/ to HTTP server
 
 # Target machine

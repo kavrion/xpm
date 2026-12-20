@@ -23,11 +23,11 @@ Start with the [documentation index](docs/README.md) or the [quick start](docs/e
 | [CLI reference](docs/en/cli.md) / [Referencia CLI](docs/es/cli.md) | Commands, flags, environment variables and exit codes. |
 | [Usage](docs/en/usage.md) / [Uso](docs/es/usage.md) | Practical command guide and configuration examples. |
 | [Architecture](docs/en/architecture.md) / [Arquitectura](docs/es/architecture.md) | Internal design, modules, transactions and data layout. |
-| [Overview and status](docs/en/overview-and-status.md) / [Resumen y estado](docs/es/overview-and-status.md) | Project scope, capabilities, current status and known issues. |
+| [Overview and status](docs/en/overview-and-status.md) / [Resumen y estado](docs/es/overview-and-status.md) | Project scope, capabilities, current status and resolved blockers. |
 | [Module map](docs/en/module-map.md) / [Mapa de módulos](docs/es/module-map.md) | Source tree index and "where do I find…?". |
 | [Kavrion integration](docs/en/kavrion-integration.md) / [Integración con Kavrion](docs/es/kavrion-integration.md) | Opt-in `xpm kavrion`, modules and versioned `linux` diagnostics. |
 | [Kavrion kernel policy](docs/en/kernel-policy.md) / [Política de kernels Kavrion](docs/es/kernel-policy.md) | Opt-in policy data, `--force` and the active profile. |
-| [Future integration](docs/en/future-integration.md) / [Integración futura](docs/es/future-integration.md) | Pending work before xpm becomes the main install path. |
+| [Future integration](docs/en/future-integration.md) / [Integración futura](docs/es/future-integration.md) | Integration notes, stable interfaces and remaining production work. |
 | [Install and upgrade](docs/en/install-and-upgrade.md) / [Instalar y actualizar](docs/es/install-and-upgrade.md) | Standard install and upgrade workflow. |
 | [Signing and keyring](docs/en/signing.md) / [Firmas y keyring](docs/es/signing.md) | Signed repositories, enforcement levels and signature troubleshooting. |
 | [Fetch targets](docs/en/fetch-targets.md) / [Destinos de fetch](docs/es/fetch-targets.md) | Repository layout, mirror URLs and network behavior. |

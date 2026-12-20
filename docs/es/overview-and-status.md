@@ -34,9 +34,9 @@ consume lo que `xpkg` produce.
 |---|---|
 | Paquetes | `sync`, `install`, `upgrade`, `remove`, `build`, `bootstrap`; paquetes `.xp` locales y de Arch; resolución de dependencias SAT. |
 | Repositorios | Bases `.db`/`.files` de Arch, múltiples mirrors, sync condicional (ETag/304) y el endpoint nativo `.xp` alojado en GitHub. |
-| Verificación | Firmas detached OpenPGP para paquetes y bases, `sig_level` por repositorio y caché de verificación para artefactos sin cambios. |
+| Verificación | Firmas detached OpenPGP para paquetes y bases, `sig_level` por repositorio, trust stores nativo y de Arch y caché de verificación para artefactos sin cambios. |
 | Compatibilidad | Alias estilo pacman, comandos `query`/`check`/`file-db` y `check --repair` para manifiestos locales corruptos. |
-| Rendimiento | Descargas, comprobaciones de firma, parsing de metadata y extracción en paralelo; reutilización de caché; extracción paralela opt-in de upgrades seguros. |
+| Rendimiento | Descargas, comprobaciones de firma, parsing de metadata y extracción en paralelo; jobs de build por memoria en chroot limpio (override `XPM_BUILD_JOBS`); reutilización de caché; extracción paralela opt-in de upgrades seguros. |
 
 ## Dónde se sitúa xpm
 
@@ -65,16 +65,21 @@ está vivo:
   `scripts/build-xp.sh` de `x-repo`, separado del endpoint pacman en
   `/repo/x86_64`) se validó con `xpm sync/search/deps/install` contra la URL
   publicada.
-- El sistema se sigue aprovisionando con **pacman + el repositorio firmado
-  `[x]`** — `xpm` coexiste como canal nativo en lugar de sustituir el flujo de
-  producción.
+- El flujo de instalación activo es online: `xpm` es el gestor de paquetes
+  nativo, `xpm-aur` construye paquetes AUR mediante los chroots limpios de
+  `xpm build` y tramita todas las transacciones por xpm, y el endpoint nativo
+  `.xp` lo consume xpm. El repositorio `[x]` compatible con pacman sigue
+  disponible como canal de compatibilidad.
 
-Problemas abiertos conocidos (seguimiento en este repo):
+Los bloqueos seguidos anteriormente están resueltos y cubiertos por tests de
+regresión:
 
-1. Resolver: `Unsolvable(Conflict)` con paquetes que dependen de `gcc-libs`
-   (ciclo de dependencias) incluso en un root limpio.
-2. Extracción: falla la extracción de hardlinks en algunos paquetes reales de
-   Arch (archivos `zoneinfo` bajo `usr/share/zoneinfo/`).
+1. El manejo de self-conflicts/`provides` del resolvedor (incluido el caso
+   `gcc-libs`) está cubierto por tests del resolvedor y de depcheck; un paquete
+   ya no entra en conflicto consigo mismo.
+2. La extracción de hardlinks sustituye destinos existentes que no sean
+   directorios; cubierto por el test de extracción
+   `hardlink_replaces_an_existing_target`.
 
 ## Roadmap interno e hitos
 
@@ -135,8 +140,11 @@ No todos los subcomandos están totalmente cableados al motor. De
   `/etc/pacman.d/hooks`) corren alrededor de cada transacción, así que los
   hooks de generaciones de la distro funcionan también bajo xpm.
 - Los installs se extraen en paralelo; los upgrades seguros se unen al lote
-  solo con `parallel_upgrade_extract = true`. Las firmas usan el keyring del
-  `gpg` del sistema y una caché para artefactos sin cambios.
+  solo con `parallel_upgrade_extract = true`. Los builds en chroot limpio eligen
+  jobs según la memoria del host (override `XPM_BUILD_JOBS`). Las firmas usan el
+  keyring nativo de xpm (`/etc/xpm/gnupg`) con el keyring de Arch
+  (`/etc/pacman.d/gnupg`, `arch_keyring_dir`) como trust store adicional, y una
+  caché para artefactos sin cambios.
 
 Ver [Usage](usage.md) para la referencia completa y [Architecture](architecture.md)
 para los detalles de implementación.

@@ -249,7 +249,7 @@ sig_level = "required"
 
 [[repo]]
 name = "local-testing"
-server = ["file:///home/user/packages/$arch"]
+server = ["file:///srv/packages/$arch"]
 sig_level = "never"
 ```
 

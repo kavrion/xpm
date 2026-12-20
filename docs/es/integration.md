@@ -22,8 +22,9 @@ Código fuente → receta XBUILD → xpkg build → paquete .xp → xpm install 
 1. El desarrollador escribe una receta XBUILD (TOML) o PKGBUILD.
 2. `xpkg build` lee la receta, descarga fuentes, compila en un entorno aislado
    (fakeroot), produce un archivo `.xp` (tar.zst) y opcionalmente lo firma con
-   OpenPGP.
-3. `xpkg repo-add` añade el paquete a una base de datos de repositorio.
+   OpenPGP (`--sign` o `sign = true`).
+3. `xpkg repo-add` añade el paquete a una base de datos de repositorio y
+   `--sign` firma los artefactos de la base.
 4. El repositorio (`.xp` + `.sig` + bases de datos) se sube a un servidor HTTP
    estático.
 5. En el sistema destino, `xpm sync` descarga la metadata del repositorio.
@@ -64,17 +65,29 @@ Los scriptlets reciben:
 
 ## Verificación de firmas
 
-1. `xpkg sign` firma el `.xp` y produce `.xp.sig` (firma OpenPGP separada).
-2. La clave pública se distribuye como `trustedkeys.gpg` en el repositorio.
-3. `xpm` carga el keyring desde `gpg_dir` (por defecto `/etc/xpm/gnupg/`).
-4. Durante `sync` e `install`, `xpm` verifica las firmas contra el keyring.
+1. `xpkg build --sign` firma el `.xp` y produce `.xp.sig` (firma OpenPGP
+   separada); `sign = true` en `xpkg.conf` hace lo mismo en un build normal.
+2. `xpkg repo-add --sign` firma la base de datos, la base de archivos y el
+   índice de historial (`sign_key` en `xpkg.conf` las firma también en
+   actualizaciones posteriores). Solo se distribuyen claves públicas:
+   `trustedkeys.gpg` en el repositorio y el keyring nativo de xpm en
+   `/etc/xpm/gnupg`.
+3. xpm usa `/etc/xpm/gnupg` como keyring nativo y el keyring de Arch en
+   `/etc/pacman.d/gnupg` (`arch_keyring_dir`) como trust store adicional. Antes
+   de `sync`/transacciones exporta los certificados públicos de Arch y los
+   importa al keyring de xpm; las claves privadas nunca se copian y la
+   verificación sigue probando ambos keyrings si la rotación no puede escribir.
+4. Durante `sync` e `install`, `xpm` verifica las firmas contra los trust stores
+   disponibles.
 5. `sig_level` controla el enforcement: `optional` (avisa) y `required` (falla
-   ante firma ausente o inválida).
+   ante firma ausente o inválida). La base local de pacman sigue siendo un
+   opt-in explícito de compatibilidad.
 
 ## Base de datos del repositorio
 
-`xpkg repo-add` crea y gestiona bases de datos ALPM (`.db.tar.gz` +
-`.files.tar.gz`) con metadata extendida:
+`xpkg repo-add` crea y gestiona bases de datos ALPM (`.db.tar.zst` +
+`.files.tar.zst` por defecto; también se admiten `.db.tar.gz` y
+`.db.tar.xz`) con metadata extendida:
 
 | Campo | ALPM estándar | Extensión xpkg |
 |-------|---------------|----------------|
@@ -106,10 +119,10 @@ conjunto de instalación válido, gestionando:
 ```bash
 # Máquina de desarrollo
 xpkg build                 # genera hello-1.0.0-1-x86_64.xp
-scp hello-1.0.0-1-x86_64.xp user@target:/tmp
+scp hello-1.0.0-1-x86_64.xp user@target:
 
-# Máquina destino
-sudo xpm install /tmp/hello-1.0.0-1-x86_64.xp
+# Máquina destino (en el directorio de login)
+sudo xpm install hello-1.0.0-1-x86_64.xp
 ```
 
 ### Construir y publicar en un repositorio
@@ -117,7 +130,7 @@ sudo xpm install /tmp/hello-1.0.0-1-x86_64.xp
 ```bash
 # Máquina de desarrollo
 xpkg build
-xpkg repo-add /repo/x/x86_64/x.db.tar.gz hello-1.0.0-1-x86_64.xp
+xpkg repo-add /repo/x/x86_64/x.db.tar.zst hello-1.0.0-1-x86_64.xp
 # Subir /repo/ al servidor HTTP
 
 # Máquina destino

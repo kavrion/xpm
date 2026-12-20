@@ -1,8 +1,7 @@
 # xpm — Notas de integración
 
-Cómo encaja `xpm` en el flujo de la distribución, qué queda abierto antes de
-que sea la vía de instalación principal y qué interfaces conviene mantener
-estables.
+Cómo encaja `xpm` en el flujo de la distribución X (Kavrion), notas de
+integración actuales y qué interfaces conviene mantener estables.
 
 ---
 
@@ -22,25 +21,29 @@ estables.
   validación SHA-256 local), descargas paralelas de `.db`/`.files` y refresco
   de `.files` stale.
 - Los installs y upgrades seguros pueden extraerse en paralelo; la verificación
-  de firmas usa el keyring del `gpg` del sistema y una caché para artefactos sin
-  cambios.
-- El sistema se sigue aprovisionando con **pacman + el repositorio firmado
-  `[x]`**: `xpm` coexiste como canal nativo, no sustituye la vía de producción.
+  de firmas usa el keyring nativo de xpm (`/etc/xpm/gnupg`) con el keyring de
+  Arch (`/etc/pacman.d/gnupg`, `arch_keyring_dir`) como trust store adicional,
+  y una caché para artefactos sin cambios.
+- El flujo de instalación activo es online: los sistemas se instalan con `xpm`
+  desde el endpoint nativo `.xp`, y `xpm-aur` construye paquetes AUR mediante
+  los chroots limpios de `xpm build` y tramita las transacciones por `xpm`. El
+  repositorio `[x]` compatible con pacman sigue disponible como canal de
+  compatibilidad.
 
-## Antes de que xpm sea la vía activa
+## Endurecimiento de producción pendiente
 
-Lista de producción pendiente (los elementos de recuperación y endurecimiento
-cerraron antes):
+El canal nativo `.xp` es la vía de instalación activa. Trabajo de producción
+pendiente:
 
-1. **Resolver — ciclo de `gcc-libs`.** `Unsolvable(Conflict)` con paquetes que
-   dependen de `gcc-libs` incluso en un root limpio.
-2. **Extracción de hardlinks.** Falla al instalar paquetes reales de Arch con
-   hardlinks (`zoneinfo` bajo `usr/share/zoneinfo/`).
-3. **Hitos de producción** (Fase 8 y 9 de la ROADMAP del repo): tests de escala
-   sobre repositorios grandes ya en suite; el benchmark directo contra pacman
-   necesita root y queda manual. Restan: fuzzing, auditoría de errores
-   (descargas parciales, paquetes corruptos, disco lleno) y objetivos post-v1.0
-   (bindings Python, i18n, TUI, selección de mirrors, caché configurable).
+1. **Hitos de producción** (Fases 8 y 9 de la ROADMAP del repo): los tests de
+   escala sobre repositorios grandes ya están en suite; el benchmark directo
+   contra pacman necesita root y queda manual. Restan: fuzzing, auditoría de
+   errores (descargas parciales, paquetes corruptos, disco lleno) y objetivos
+   post-v1.0 (bindings Python, i18n, TUI, selección de mirrors, caché
+   configurable).
+
+Los bloqueos seguidos anteriormente del resolvedor (`gcc-libs`) y de extracción
+de hardlinks están resueltos y cubiertos por tests de regresión.
 
 ## Integración con xpkg
 
@@ -56,7 +59,9 @@ del repositorio → hosting estático → `xpm sync` → `xpm install`/`upgrade`
 (verificar firma, extraer, ejecutar `.INSTALL`, registrar localmente). xpkg
 también puede emitir una base ALPM estándar; xpm lee tanto campos estándar
 como extendidos de xpkg (`FILENAME`, `SHA256SUM`, `URL`), manteniendo
-compatibilidad con repositorios Arch.
+compatibilidad con repositorios Arch. La integración del helper AUR vive fuera
+de `xpkg`, en `xpm-aur`, que construye mediante los chroots limpios de
+`xpm build` e instala con `xpm`.
 
 ## Interfaces que conviene mantener estables
 
@@ -69,6 +74,12 @@ compatibilidad con repositorios Arch.
   `.sig`, keyring `trustedkeys.gpg`.
 - **Configuración**: `/etc/xpm.conf` (TOML), repos de usuario en `/etc/xpm.d/`,
   variables `$repo`/`$arch`, semántica de `sig_level`.
+- **Trust stores**: keyring nativo de xpm `/etc/xpm/gnupg` con el keyring de
+  Arch `/etc/pacman.d/gnupg` (`arch_keyring_dir`) como trust store adicional.
+  Los certificados públicos de Arch se exportan e importan al home del keyring
+  de xpm en `sync`/transacciones; las claves privadas nunca se copian y la
+  verificación recurre a ambos keyrings si la rotación no puede escribir. La
+  base local de pacman sigue siendo un opt-in explícito de compatibilidad.
 - **Base local**: `/var/lib/xpm/local/<pkg>/` con `version`, `reason`, `origin`,
   `files`, `depends` y `provides`; bases de sync en `/var/lib/xpm/sync/`.
 - **Contrato de scriptlets**: funciones de shell de `.INSTALL` ejecutadas con

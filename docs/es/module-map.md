@@ -256,7 +256,7 @@ src/
     ├── clone.rs                Snapshot / reflink / overlay / copy
     ├── prepare.rs              Usuario de build, helpers y keyring del host
     ├── mounts.rs               Bind mounts y mountpoints
-    ├── run.rs                  Invocación de makepkg y recogida de artefactos
+    ├── run.rs                  Invocación de makepkg, jobs de build según memoria y recogida de artefactos
     ├── cleanup.rs              WorkGuard y limpieza de roots stale
     ├── util.rs                 root_command, ids, fechas y quoting
     └── tests.rs                Tests de chroot
