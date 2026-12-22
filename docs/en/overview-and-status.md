@@ -31,9 +31,9 @@ tool `xpkg` (repo `equislinux/xpkg`); `xpm` consumes what `xpkg` produces.
 |---|---|
 | Packages | `sync`, `install`, `upgrade`, `remove`, `build`, `bootstrap`; local `.xp` and Arch packages; SAT dependency resolution. |
 | Repositories | Arch `.db`/`.files` databases, multiple mirrors, conditional sync (ETag/304) and the native GitHub-hosted `.xp` endpoint. |
-| Verification | Detached OpenPGP signatures for packages and databases, per-repository `sig_level`, and a verification cache for unchanged artifacts. |
+| Verification | Detached OpenPGP signatures for packages and databases, per-repository `sig_level`, native and Arch trust stores, and a verification cache for unchanged artifacts. |
 | Compatibility | Pacman-style aliases, `query`/`check`/`file-db` commands, and `check --repair` for corrupted local manifests. |
-| Performance | Parallel downloads, signature checks, metadata parsing and extraction; cache reuse; opt-in parallel extraction of safe upgrades. |
+| Performance | Parallel downloads, signature checks, metadata parsing and extraction; memory-aware clean-chroot build jobs (`XPM_BUILD_JOBS` override); cache reuse; opt-in parallel extraction of safe upgrades. |
 
 ## Where xpm sits
 
@@ -58,15 +58,17 @@ Each component lives in its own GitHub repository under `equislinux`:
 - The endpoint at `https://equislinux.github.io/x-repo/x/$arch` (built by `x-repo`'s
   `scripts/build-xp.sh`, separate from the pacman endpoint under `/repo/x86_64`) was validated
   with `xpm sync/search/deps/install` against the published URL.
-- The system itself is still provisioned with **pacman + the signed `[x]` repository** —
-  `xpm` coexists as the native channel rather than replacing the production flow.
+- The active install flow is online: `xpm` is the native package manager, `xpm-aur` builds AUR
+  packages through `xpm build` clean chroots and routes every transaction through xpm, and the
+  native `.xp` endpoint is consumed by xpm. The pacman-compatible `[x]` repository remains
+  available as a compatibility channel.
 
-Known open issues (tracked in this repo):
+Previously tracked blockers are resolved and covered by regression tests:
 
-1. Resolver: `Unsolvable(Conflict)` for packages that depend on `gcc-libs` (dependency cycle)
-   even on a clean root.
-2. Extraction: hardlink extraction fails on some real Arch packages (`zoneinfo` files under
-   `usr/share/zoneinfo/`).
+1. Resolver self-conflict/`provides` handling (including the `gcc-libs` class) is covered by
+   resolver and depcheck tests; a package no longer conflicts with itself.
+2. Hardlink extraction replaces an existing non-directory target; covered by the extraction
+   test `hardlink_replaces_an_existing_target`.
 
 ## Internal roadmap and milestones
 
@@ -120,8 +122,10 @@ Not every subcommand is fully wired to engine logic yet. From `crates/xpm/src/co
 - Pacman-style ALPM hooks (`/usr/share/libalpm/hooks`, `/etc/pacman.d/hooks`) run around every
   transaction, so the distribution's generation hooks work under xpm as well.
 - Installs are extracted in parallel; safe upgrades join the parallel batch only with
-  `parallel_upgrade_extract = true`. Package signatures use the system `gpg` keyring and a
-  verification cache for unchanged artifacts.
+  `parallel_upgrade_extract = true`. Clean-chroot builds choose jobs from host memory
+  (`XPM_BUILD_JOBS` override). Package signatures use the native xpm keyring (`/etc/xpm/gnupg`)
+  with the Arch keyring (`/etc/pacman.d/gnupg`, `arch_keyring_dir`) as an additional trust
+  store, plus a verification cache for unchanged artifacts.
 
 See [Usage](usage.md) for the full reference and [Architecture](architecture.md) for the
 implementation details.

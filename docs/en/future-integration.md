@@ -1,7 +1,7 @@
 # xpm — Future Integration Notes
 
-How `xpm` fits into the X distribution flow, what remains open before it can be
-the main install path, and which interfaces should stay stable.
+How `xpm` fits into the X (Kavrion) distribution flow, current integration
+notes, and which interfaces should stay stable.
 
 ---
 
@@ -20,26 +20,27 @@ the main install path, and which interfaces should stay stable.
   SHA-256 validation), parallel `.db`/`.files` downloads and stale `.files`
   refresh.
 - Installs and safe upgrades can be extracted in parallel; package signature
-  verification uses the system `gpg` keyring and a cache for unchanged
-  artifacts.
-- The system itself is still provisioned with **pacman + the signed `[x]`
-  repository**: `xpm` coexists as the native channel rather than replacing the
-  production flow.
+  verification uses the native xpm keyring (`/etc/xpm/gnupg`) with the Arch
+  keyring (`/etc/pacman.d/gnupg`, `arch_keyring_dir`) as an additional trust
+  store, plus a cache for unchanged artifacts.
+- The active install flow is online: systems install with `xpm` from the
+  native `.xp` endpoint, and `xpm-aur` builds AUR packages through `xpm build`
+  clean chroots while routing transactions through `xpm`. The pacman-compatible
+  `[x]` repository remains available as a compatibility channel.
 
-## Before xpm becomes the active path
+## Remaining production hardening
 
-Production-readiness list (the recovery and hardening items closed earlier):
+The native `.xp` channel is the active install path. Remaining production work:
 
-1. **Resolver — `gcc-libs` cycle.** `Unsolvable(Conflict)` for packages that
-   depend on `gcc-libs`, even on a clean root.
-2. **Hardlink extraction.** Fails on some real Arch packages (`zoneinfo` files
-   under `usr/share/zoneinfo/`).
-3. **Production milestones** (repo ROADMAP phases 8 and 9): scale/stress tests
+1. **Production milestones** (repo ROADMAP phases 8 and 9): scale/stress tests
    against large repositories are already in-suite; the direct benchmark vs
    pacman needs root and stays manual. Remaining: fuzzing, deeper
    error-handling audit (partial downloads, corrupt packages, disk full) and
    post-v1.0 goals (Python bindings, i18n, TUI, mirror selection, configurable
    cache).
+
+Previously tracked resolver (`gcc-libs`) and hardlink extraction blockers are
+resolved and covered by regression tests.
 
 ## Integration with xpkg
 
@@ -55,7 +56,8 @@ database → static hosting → `xpm sync` → `xpm install`/`upgrade` (verify
 signature, extract, run `.INSTALL` scriptlets, register locally). xpkg can also
 emit a plain ALPM-style database; xpm reads both standard and xpkg-extended
 fields (`FILENAME`, `SHA256SUM`, `URL`), keeping backward compatibility with
-Arch repositories.
+Arch repositories. AUR helper integration lives outside `xpkg` in `xpm-aur`,
+which builds through `xpm build` clean chroots and installs through `xpm`.
 
 ## Interfaces to keep stable
 
@@ -67,6 +69,12 @@ Arch repositories.
   signatures, `trustedkeys.gpg` keyring.
 - **Configuration**: `/etc/xpm.conf` (TOML), user repos under `/etc/xpm.d/`,
   `$repo`/`$arch` URL variables, `sig_level` semantics.
+- **Trust stores**: native xpm keyring `/etc/xpm/gnupg` with the Arch keyring
+  `/etc/pacman.d/gnupg` (`arch_keyring_dir`) as an additional trust store.
+  Public Arch certificates are exported and imported into xpm's keyring home on
+  `sync`/transactions; private keys are never copied, and verification falls
+  back to both keyrings if rotation cannot write. The pacman local database
+  remains an explicit compatibility opt-in.
 - **Local database**: `/var/lib/xpm/local/<pkg>/` with `version`, `reason`,
   `origin`, `files`, `depends` and `provides` entries; sync DBs under
   `/var/lib/xpm/sync/`.

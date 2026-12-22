@@ -75,3 +75,33 @@ pub fn read_groups(local_db_dir: &Path, pkg: &str) -> XpmResult<Vec<String>> {
 pub fn read_provides(local_db_dir: &Path, pkg: &str) -> XpmResult<Vec<String>> {
     Ok(read_list(local_db_dir, pkg, PROVIDES_FILE)?.unwrap_or_default())
 }
+
+/// Writes the package's declared conflicts (raw specs).
+pub fn write_conflicts(local_db_dir: &Path, pkg: &str, conflicts: &[String]) -> XpmResult<()> {
+    write_list(local_db_dir, pkg, CONFLICTS_FILE, conflicts)
+}
+
+/// Reads the declared conflicts (empty for legacy installs).
+pub fn read_conflicts(local_db_dir: &Path, pkg: &str) -> XpmResult<Vec<String>> {
+    Ok(read_list(local_db_dir, pkg, CONFLICTS_FILE)?.unwrap_or_default())
+}
+
+/// Writes the package's declared replacements (raw specs).
+pub fn write_replaces(local_db_dir: &Path, pkg: &str, replaces: &[String]) -> XpmResult<()> {
+    write_list(local_db_dir, pkg, REPLACES_FILE, replaces)
+}
+
+/// Reads the declared replacements (empty for legacy installs).
+pub fn read_replaces(local_db_dir: &Path, pkg: &str) -> XpmResult<Vec<String>> {
+    Ok(read_list(local_db_dir, pkg, REPLACES_FILE)?.unwrap_or_default())
+}
+
+/// Writes the package's optional dependencies.
+pub fn write_optdepends(local_db_dir: &Path, pkg: &str, optdepends: &[String]) -> XpmResult<()> {
+    write_list(local_db_dir, pkg, OPTDEPENDS_FILE, optdepends)
+}
+
+/// Reads the optional dependencies (empty for legacy installs).
+pub fn read_optdepends(local_db_dir: &Path, pkg: &str) -> XpmResult<Vec<String>> {
+    Ok(read_list(local_db_dir, pkg, OPTDEPENDS_FILE)?.unwrap_or_default())
+}

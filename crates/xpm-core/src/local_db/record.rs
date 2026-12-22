@@ -15,7 +15,10 @@ use crate::error::XpmResult;
 use crate::install_reason::{InstallReason, REASON_FILE};
 use crate::package::PackageMeta;
 
-use super::{DEPENDS_FILE, GROUPS_FILE, ORIGIN_FILE, PROVIDES_FILE, VERSION_FILE};
+use super::{
+    CONFLICTS_FILE, DEPENDS_FILE, GROUPS_FILE, OPTDEPENDS_FILE, ORIGIN_FILE, PROVIDES_FILE,
+    REPLACES_FILE, VERSION_FILE,
+};
 
 /// Metadata persisted for one installed package.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -27,6 +30,9 @@ pub struct Record {
     pub depends: Vec<String>,
     pub provides: Vec<String>,
     pub groups: Vec<String>,
+    pub conflicts: Vec<String>,
+    pub replaces: Vec<String>,
+    pub optdepends: Vec<String>,
 }
 
 impl Record {
@@ -40,6 +46,9 @@ impl Record {
             depends: meta.depends.clone(),
             provides: meta.provides.clone(),
             groups: meta.groups.clone(),
+            conflicts: meta.conflicts.clone(),
+            replaces: meta.replaces.clone(),
+            optdepends: meta.optdepends.clone(),
         }
     }
 }
@@ -72,6 +81,9 @@ pub(crate) fn prepare_record(local_db_dir: &Path, record: &Record) -> XpmResult<
         (DEPENDS_FILE, &record.depends),
         (PROVIDES_FILE, &record.provides),
         (GROUPS_FILE, &record.groups),
+        (CONFLICTS_FILE, &record.conflicts),
+        (REPLACES_FILE, &record.replaces),
+        (OPTDEPENDS_FILE, &record.optdepends),
     ] {
         files.push(StagedFile::write(
             pkg_dir.join(name),

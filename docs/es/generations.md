@@ -1,11 +1,10 @@
 # xpm — Plan de integración con generaciones
 
-Contexto: X Linux versiona el sistema con **generaciones** (snapshot btrfs
-inmutable + manifest por cambio; `equislinux/scripts`, `docs/GENERATIONS.md`).
-Hoy `xpm` está pospuesto (ver `docs/es/future-integration.md`), pero es el
-gestor de paquetes nativo de la distribución. Este documento propone los
-puntos de unión para que, cuando xpm se reactive, sus transacciones sean
-conscientes de las generaciones **sin acoplar xpm a x-scripts**.
+Contexto: X (Kavrion) versiona el sistema con **generaciones** (snapshot btrfs
+inmutable + manifest por cambio; la documentación del motor de generaciones
+vive en el repositorio `equislinux/scripts`). `xpm` es el gestor de paquetes
+nativo actual de la distribución; este documento recoge cómo sus transacciones
+son conscientes de las generaciones **sin acoplar xpm a x-scripts**.
 
 ## Objetivos
 
@@ -151,7 +150,8 @@ reportan porque sus aristas son desconocidas.
 
 `xpm install <pkg>=<ver>` (y los objetivos de upgrade) necesitan que existan
 versiones antiguas en el repositorio; eso es del lado de xpkg
-(`xpkg/docs/GENERATIONS.md`: retención + `history.json`). Regla: downgrades
+([`docs/GENERATIONS.md`](../../../xpkg/docs/GENERATIONS.md): retención +
+`history.json`). Regla: downgrades
 parciales solo para paquetes hoja; los cambios de clase kernel/glibc se
 resuelven con un rollback completo de generación.
 
@@ -162,7 +162,7 @@ resuelven con un rollback completo de generación.
 | Resolver conectado al CLI | Hecho para `install` (nombres de repo + `.xp` locales) y `upgrade` (cierre de dependencias); `rollback`/`diff` implementados |
 | Comandos stub (`query`, `files`, ...) | `query` (incluido `--orphans`), `files`, `info`, `search`, `history`, `diff` y `rollback` implementados |
 | Endurecimiento de transacciones (`.pacnew`, hooks, tests de rollback) | Hecho: gestión de configs, ALPM hooks, journeys de upgrade/rollback |
-| Inconsistencia del keyring de config | Resuelta: `effective_gpg_dir()` prefiere el directorio configurado y luego el nativo `/etc/xpm/gnupg`; el keyring de pacman es solo explícito |
+| Inconsistencia del keyring de config | Resuelta: `effective_gpg_dir()` prefiere el directorio configurado y luego el nativo `/etc/xpm/gnupg`; el keyring de Arch (`/etc/pacman.d/gnupg`, `arch_keyring_dir`) es un trust store adicional con rotación de certificados públicos y fallback a ambos keyrings; la DB local de pacman sigue siendo un opt-in explícito de compatibilidad |
 
 La parte **journal + hooks** se apoya sobre el resolver: `install` resuelve el
 cierre antes de escribir el journal, y el journal registra lo hecho.
@@ -189,5 +189,7 @@ cierre antes de escribir el journal, y el journal registra lo hecho.
    instalar).
 5. Pinning de versiones consumido desde el índice de historial de xpkg.
 
-Ver también: `../scripts/docs/GENERATIONS.md` (motor),
-`../xpkg/docs/GENERATIONS.md` (retención de versiones).
+Ver también: documentación de generaciones de `equislinux/scripts`
+(repositorio externo),
+[`../../../xpkg/docs/GENERATIONS.md`](../../../xpkg/docs/GENERATIONS.md)
+(retención de versiones).

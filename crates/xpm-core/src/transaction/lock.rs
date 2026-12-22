@@ -1,95 +1,142 @@
 //! Filesystem lock preventing concurrent xpm operations.
+//!
+//! The lock uses `flock(2)` on a persistent `transaction.lock` file. Existence
+//! of the file is not the lock state, so a root-owned lock never blocks a
+//! normal user with a stale "Permission denied" on open: xpm opens the file
+//! read-only for locking when it cannot open it read-write, and root-owned
+//! locks created by older versions are relaxed to mode 0644.
 
 use super::*;
 
 /// A filesystem-based lock to prevent concurrent xpm operations.
 pub struct FileLock {
     path: PathBuf,
-    _guard: Option<File>,
-}
-
-fn lock_is_stale(path: &Path) -> bool {
-    let Ok(metadata) = fs::metadata(path) else {
-        return true;
-    };
-    let age = metadata
-        .modified()
-        .ok()
-        .and_then(|modified| SystemTime::now().duration_since(modified).ok())
-        .map(|age| age.as_secs())
-        .unwrap_or(0);
-    let raw = fs::read_to_string(path).unwrap_or_default();
-    let pid = raw.trim();
-
-    if let Ok(pid) = pid.parse::<u32>() {
-        return !Path::new(&format!("/proc/{pid}")).exists();
-    }
-
-    // Legacy/empty lock: only reclaim it after a short grace period so a
-    // concurrent creator that has not written its PID yet is not preempted.
-    pid.is_empty() && age > 5
+    guard: Option<File>,
 }
 
 impl Drop for FileLock {
     fn drop(&mut self) {
-        self._guard = None;
-        let _ = fs::remove_file(&self.path);
+        self.release();
     }
 }
 
 impl FileLock {
     /// Acquire an exclusive lock at the given path.
-    /// Other processes will wait or fail if already locked.
+    ///
+    /// Non-blocking: a second process gets a clear transaction error instead
+    /// of hanging forever. `flock` locks are released automatically when the
+    /// descriptor is closed or the process dies.
     pub fn acquire(path: &Path) -> XpmResult<Self> {
-        use std::os::unix::fs::OpenOptionsExt;
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        use std::os::unix::io::AsRawFd;
 
         fs::create_dir_all(path.parent().unwrap_or_else(|| Path::new("/")))?;
 
-        for attempt in 0..2 {
-            match OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .mode(0o600)
-                .open(path)
+        let file = match OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .mode(0o644)
+            .open(path)
+        {
+            Ok(file) => file,
+            Err(err)
+                if matches!(
+                    err.kind(),
+                    std::io::ErrorKind::PermissionDenied | std::io::ErrorKind::ReadOnlyFilesystem
+                ) =>
             {
-                Ok(mut file) => {
-                    let _ = writeln!(file, "{}", std::process::id());
-                    let _ = file.flush();
-                    return Ok(FileLock {
-                        path: path.to_path_buf(),
-                        _guard: Some(file),
-                    });
-                }
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && attempt == 0 => {
-                    if lock_is_stale(path) {
-                        let _ = fs::remove_file(path);
-                        continue;
-                    }
-                    return Err(XpmError::Transaction(format!(
-                        "unable to lock database: {} exists (another package manager may be running)",
+                // Root-owned lock files are readable by everyone. flock(2)
+                // supports an exclusive lock on a read-only descriptor.
+                File::open(path).map_err(|read_err| {
+                    XpmError::Transaction(format!(
+                        "failed to acquire lock {}: {read_err}",
                         path.display()
-                    )));
-                }
-                Err(e) => {
-                    return Err(XpmError::Transaction(format!(
-                        "failed to acquire lock {}: {e}",
-                        path.display()
-                    )));
+                    ))
+                })?
+            }
+            Err(err) => {
+                return Err(XpmError::Transaction(format!(
+                    "failed to acquire lock {}: {err}",
+                    path.display()
+                )));
+            }
+        };
+
+        // Root can repair tight permissions left by older xpm versions so
+        // unprivileged helpers can lock the same file.
+        if unsafe { libc::geteuid() } == 0 {
+            if let Ok(metadata) = fs::metadata(path) {
+                if metadata.permissions().mode() & 0o044 != 0o044 {
+                    let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o644));
                 }
             }
         }
 
-        Err(XpmError::Transaction(format!(
-            "unable to lock database: {}",
-            path.display()
-        )))
+        let result = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
+        if result != 0 {
+            let err = std::io::Error::last_os_error();
+            if err.kind() == std::io::ErrorKind::WouldBlock {
+                return Err(XpmError::Transaction(format!(
+                    "unable to lock database: {} is already locked by another package manager",
+                    path.display()
+                )));
+            }
+            return Err(XpmError::Transaction(format!(
+                "failed to acquire lock {}: {err}",
+                path.display()
+            )));
+        }
+
+        Ok(FileLock {
+            path: path.to_path_buf(),
+            guard: Some(file),
+        })
     }
 
     /// Release the lock by dropping the file handle.
-    pub fn release(&mut self) -> XpmResult<()> {
-        self._guard = None;
-        // Optionally remove the lock file
-        let _ = fs::remove_file(&self.path);
-        Ok(())
+    pub fn release(&mut self) {
+        if let Some(file) = self.guard.take() {
+            use std::os::unix::io::AsRawFd;
+            let _ = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_UN) };
+        }
+        // The lock file is deliberately kept: removing it would allow a
+        // second process to create a different inode and bypass the lock.
+        let _ = &self.path;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+    use tempfile::TempDir;
+
+    #[test]
+    fn creates_world_readable_lock_file() {
+        let tmp = TempDir::new().expect("tmp");
+        let path = tmp.path().join("transaction.lock");
+        let lock = FileLock::acquire(&path).expect("lock");
+        let mode = fs::metadata(&path).expect("meta").permissions().mode() & 0o777;
+        assert_eq!(mode, 0o644, "lock must be readable by normal users");
+        drop(lock);
+        assert!(path.exists(), "lock file stays to avoid inode races");
+    }
+
+    #[test]
+    fn read_only_root_owned_lock_still_locks_exclusively() {
+        let tmp = TempDir::new().expect("tmp");
+        let path = tmp.path().join("transaction.lock");
+        fs::write(&path, b"").expect("lock file");
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o444)).expect("chmod");
+
+        let lock = FileLock::acquire(&path).expect("read-only fallback must lock");
+        assert!(
+            FileLock::acquire(&path).is_err(),
+            "second holder must be rejected even through the read-only descriptor"
+        );
+        drop(lock);
+        FileLock::acquire(&path).expect("lock must be released on drop");
     }
 }

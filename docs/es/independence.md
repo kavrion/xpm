@@ -19,8 +19,11 @@ pacman.
 - [x] El shim de pacman cubre `/usr/local/bin/pacman` y `/usr/bin/pacman`
       dentro de roots desechables.
 - [x] Los defaults nativos usan `/var/lib/xpm`, `/var/cache/xpm/pkg`,
-      `/var/log/xpm.log` y `/etc/xpm/gnupg`; la DB/keyring de pacman son
-      opt-ins explícitos de compatibilidad.
+      `/var/log/xpm.log` y `/etc/xpm/gnupg`; el keyring de Arch
+      (`/etc/pacman.d/gnupg`, `arch_keyring_dir`) es un trust store adicional con
+      rotación de certificados públicos al home de xpm y fallback a ambos
+      keyrings, mientras que la base local de pacman sigue siendo un opt-in
+      explícito de compatibilidad.
 - [x] `--no-alpm-hooks` / `alpm_hooks = false` puede omitir hooks de pacman que
       invocan pacman (por ejemplo `pacman -Qoq` de mkinitcpio).
 - [ ] `libalpm` no se usa (y no debe ser necesario para la operación normal).
@@ -63,8 +66,9 @@ pacman al generar `.BUILDINFO`; ese es el siguiente bloqueo concreto.
       `-U`, `-R`); validado contra un build limpio.
 - [ ] Cubrir los comandos que usan makepkg y scripts AUR comunes (`-Q`, `-T`,
       `-Qq`, `-Qm`, `-U`, `-S`, `-R`, `-Sy`, `-Syu`, `--version`).
-- [ ] Mantener la DB local y el keyring de pacman legibles/escribibles cuando
-      el modo compatibilidad esté habilitado explícitamente.
+- [ ] Mantener la DB local de pacman legible/escribible cuando el modo
+      compatibilidad esté habilitado explícitamente (el keyring de Arch sigue
+      siendo un trust store adicional de claves públicas).
 - [ ] Implementar o validar `provides`, `replaces`, `conflicts`, `groups`,
       hooks y semántica de scriptlets contra pacman.
 - [ ] Añadir un test de auditoría que falle si código nuevo invoca pacman.

@@ -109,6 +109,36 @@ pub(super) fn run_scriptlet_functions(
         return Ok(());
     }
 
+    if !context.scriptlet_allowlist.is_empty() {
+        let allowed = context.scriptlet_allowlist.iter().any(|pattern| {
+            glob::Pattern::new(pattern)
+                .map(|pattern| pattern.matches(&context.pkg_name))
+                .unwrap_or(false)
+        });
+        if !allowed {
+            if context.scriptlet_mode == ScriptletMode::Require {
+                println!(
+                    ":: scriptlet allowlist skip for {} overridden by --scriptlets require",
+                    context.pkg_name
+                );
+                tracing::warn!(
+                    package = %context.pkg_name,
+                    "scriptlet allowlist would skip this package, but --scriptlets require was requested"
+                );
+            } else {
+                println!(
+                    ":: scriptlet skipped for {} (not in scriptlet_allowlist)",
+                    context.pkg_name
+                );
+                tracing::info!(
+                    package = %context.pkg_name,
+                    "package scriptlet skipped by scriptlet_allowlist"
+                );
+                return Ok(());
+            }
+        }
+    }
+
     if let Some(policy) = &context.kernel_policy {
         if policy.scriptlet_skipped(&context.pkg_name) {
             if context.scriptlet_mode == ScriptletMode::Require {

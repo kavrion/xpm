@@ -283,7 +283,13 @@ pub(super) fn commit_transaction(
         // transaction: a missing optional tool is reported and recorded.
         if matches!(action, "install" | "upgrade" | "remove") {
             let actions = run_policy_actions(tx, &journal.packages);
+            let sync_failed = actions
+                .iter()
+                .any(|entry| entry.action == "kernel-sync" && entry.result.starts_with("failed"));
             journal.actions = actions;
+            if sync_failed {
+                anyhow::bail!("kernel policy action kernel-sync failed");
+            }
         }
 
         run_phase_hooks(config, &journal, "post", action, false)?;

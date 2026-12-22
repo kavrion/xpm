@@ -65,6 +65,9 @@ pub struct HookContext {
     pub save_configs: bool,
     pub shell_integration: bool,
     pub scriptlet_mode: ScriptletMode,
+    /// Optional allowlist of package-name globs whose scriptlets may run in
+    /// `auto` mode (empty = allow all).
+    pub scriptlet_allowlist: Vec<String>,
     /// Kavrion kernel policy active for this transaction. Hooks consult it to
     /// skip protected scriptlets; `None` means no policy is attached (for
     /// example, a rollback driven outside the install/upgrade/remove paths).

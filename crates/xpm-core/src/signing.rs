@@ -4,7 +4,7 @@
 //! keyring keeps the trust store and policy identical without pulling a second
 //! OpenPGP implementation into xpm.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::error::{XpmError, XpmResult};
 
@@ -53,7 +53,11 @@ pub fn verify_file(
     }
 
     let stderr = String::from_utf8_lossy(&output.stderr);
-    if stderr.contains("NO_PUBKEY") || stderr.contains("Can't check signature") {
+    if stderr.contains("NO_PUBKEY")
+        || stderr.contains("Can't check signature")
+        || stderr.contains("No public key")
+        || stderr.contains("no valid OpenPGP data")
+    {
         return Ok(VerifyOutcome::UnknownKey);
     }
     Ok(VerifyOutcome::Bad {
@@ -63,4 +67,38 @@ pub fn verify_file(
             .unwrap_or("gpg verification failed")
             .to_string(),
     })
+}
+
+/// Verify a detached signature against several trust stores.
+///
+/// Each keyring is tried in order. A decisive `Bad` result stops immediately;
+/// `UnknownKey` moves on to the next trust store (for example the Arch keyring
+/// after xpm's native keyring). If every keyring lacks the key the outcome is
+/// [`VerifyOutcome::UnknownKey`].
+pub fn verify_file_any(
+    file_path: &Path,
+    sig_path: &Path,
+    keyring_paths: &[PathBuf],
+) -> XpmResult<VerifyOutcome> {
+    if keyring_paths.is_empty() {
+        return Err(XpmError::SignatureError(
+            "no keyring configured for signature verification".to_string(),
+        ));
+    }
+
+    let mut last_error: Option<XpmError> = None;
+    for keyring in keyring_paths {
+        match verify_file(file_path, sig_path, keyring) {
+            Ok(VerifyOutcome::Good { key_id }) => return Ok(VerifyOutcome::Good { key_id }),
+            Ok(VerifyOutcome::Bad { reason }) => return Ok(VerifyOutcome::Bad { reason }),
+            Ok(VerifyOutcome::UnknownKey) => continue,
+            Err(err) => last_error = Some(err),
+        }
+    }
+
+    if let Some(err) = last_error {
+        Err(err)
+    } else {
+        Ok(VerifyOutcome::UnknownKey)
+    }
 }

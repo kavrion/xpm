@@ -18,7 +18,19 @@ The keyring directory resolves at runtime:
 2. the native `/etc/xpm/gnupg`;
 3. the configured value again (useful for the error message).
 
-Pacman's keyring is used only when configured explicitly, for compatibility.
+The Arch keyring at `/etc/pacman.d/gnupg` (`arch_keyring_dir`) is an additional
+trust store: verification tries the xpm keyring first, then the Arch keyring
+when it is present. The pacman local database remains an explicit
+compatibility opt-in.
+
+## Arch keyring and rotation
+
+xpm keeps its native keyring in `/etc/xpm/gnupg` and accepts the Arch keyring
+(`/etc/pacman.d/gnupg`, configurable with `arch_keyring_dir`) as an additional
+trust store. Before `sync` and transactions, xpm exports public certificates
+from the Arch keyring and imports them into its GnuPG home. Only public keys
+are handled; private keys are never copied. If the rotation cannot write to
+the keyring home, verification still tries both keyrings.
 
 ## Signed repository bootstrap
 
@@ -44,7 +56,9 @@ Then set the global policy:
 ```toml
 [options]
 gpg_dir = "/etc/xpm/gnupg/"
+arch_keyring_dir = "/etc/pacman.d/gnupg/"
 sig_level = "required"
+database_sig_level = "required"
 ```
 
 Or override one repository:

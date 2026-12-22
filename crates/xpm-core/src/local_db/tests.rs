@@ -258,6 +258,9 @@ fn write_record_persists_complete_metadata() {
         depends: vec!["glibc".to_string()],
         provides: vec!["libhello.so=2-64".to_string()],
         groups: vec!["tools".to_string()],
+        conflicts: vec!["hello-old".to_string()],
+        replaces: vec!["hello-legacy".to_string()],
+        optdepends: vec!["bash: completion".to_string()],
     };
 
     write_record(&local_db, &record).expect("write record");
@@ -274,6 +277,18 @@ fn write_record_persists_complete_metadata() {
     assert_eq!(
         read_groups(&local_db, "hello").expect("groups"),
         vec!["tools".to_string()]
+    );
+    assert_eq!(
+        read_conflicts(&local_db, "hello").expect("conflicts"),
+        vec!["hello-old".to_string()]
+    );
+    assert_eq!(
+        read_replaces(&local_db, "hello").expect("replaces"),
+        vec!["hello-legacy".to_string()]
+    );
+    assert_eq!(
+        read_optdepends(&local_db, "hello").expect("optdepends"),
+        vec!["bash: completion".to_string()]
     );
     assert_eq!(InstallReason::read(&local_db, "hello"), InstallReason::Dep);
     assert_eq!(read_origin(&local_db, "hello").as_deref(), Some("extra"));
@@ -300,6 +315,9 @@ fn record_without_origin_keeps_the_existing_one() {
         depends: Vec::new(),
         provides: Vec::new(),
         groups: Vec::new(),
+        conflicts: Vec::new(),
+        replaces: Vec::new(),
+        optdepends: Vec::new(),
     };
     write_record(&local_db, &record).expect("write record");
 

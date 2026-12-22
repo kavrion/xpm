@@ -53,7 +53,12 @@ fn alpm_hooks_false_config_skips_hooks() {
     fixture.cache_package("hello", "0.9-1");
     fixture.install_into_db("hello", "1.0-1");
     fixture.record_journal(vec![JournalPackage::upgrade("hello", "0.9-1", "1.0-1")]);
-    fixture.append_config("alpm_hooks = false\n");
+    let config = fs::read_to_string(&fixture.config).expect("config");
+    fs::write(
+        &fixture.config,
+        config.replace("alpm_hooks = true", "alpm_hooks = false"),
+    )
+    .expect("disable hooks");
 
     let marker = fixture._tmp.path().join("hook-order.txt");
     fixture.add_alpm_hook("10-pre", "PreTransaction", &marker, "pre");

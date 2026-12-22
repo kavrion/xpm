@@ -8,8 +8,8 @@ Project version: `0.1.1`. The canonical command reference is [`cli.md`](cli.md).
 - [CLI reference](cli.md) — all commands, flags, environment variables and exit codes.
 - [Usage](usage.md) — practical command guide and configuration examples.
 - [Architecture](architecture.md) — internal design, modules, transactions and data layout.
-- [Overview and status](overview-and-status.md) — project scope, current status and known issues.
-- [Future integration](future-integration.md) — pending work before xpm becomes the main install path.
+- [Overview and status](overview-and-status.md) — project scope, current status and resolved blockers.
+- [Future integration](future-integration.md) — integration notes, stable interfaces and remaining production work.
 - [Module map](module-map.md) — source tree index and "where do I find…?".
 
 ## Operations

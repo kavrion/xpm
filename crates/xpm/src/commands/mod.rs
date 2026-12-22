@@ -55,8 +55,7 @@ use xpm_core::repo::RepoManager;
 use xpm_core::repo_db::{merge_files_db, parse_sync_db_cached, RepoEntry};
 use xpm_core::repo_sync::{
     download_first_available_checked, download_first_available_tracked,
-    package_download_candidates, sync_repo_databases_with_options, verify_remote_signature_any,
-    verify_sha256, SyncOptions,
+    package_download_candidates, verify_remote_signature_any_keyrings, verify_sha256, SyncOptions,
 };
 use xpm_core::resolver::{
     assume_installed_candidates, resolve_closure, resolve_closure_with_installed, DepConstraint,
@@ -99,6 +98,63 @@ use upgrade::cmd_upgrade;
 /// transaction actions run.
 pub(super) fn active_kernel_policy(config: &XpmConfig) -> Result<Option<ActiveKernelPolicy>> {
     ActiveKernelPolicy::load(&config.options.root_dir).context("kernel policy")
+}
+
+/// Rotate the Arch keyring into xpm's GnuPG home before network/transaction
+/// work. Failure is reported as a warning because verification still tries
+/// the Arch keyring directly as a fallback trust store.
+pub(super) fn refresh_keyrings(config: &XpmConfig) {
+    let destination = config.options.effective_gpg_dir();
+    if !path_is_writable(&destination) {
+        tracing::debug!(
+            destination = %destination.display(),
+            "skipping Arch keyring refresh; keyring home is not writable"
+        );
+        return;
+    }
+    match xpm_core::keyring::refresh_arch_keyring(&config.options.arch_keyring_dir, &destination) {
+        Ok(xpm_core::keyring::KeyringRefresh::SkippedNoSource)
+        | Ok(xpm_core::keyring::KeyringRefresh::SkippedSameDir) => {}
+        Ok(xpm_core::keyring::KeyringRefresh::Imported { bytes }) => {
+            tracing::debug!(
+                destination = %destination.display(),
+                bytes,
+                "Arch keyring refreshed in xpm keyring home"
+            );
+        }
+        Ok(xpm_core::keyring::KeyringRefresh::Copied) => {
+            tracing::info!(
+                destination = %destination.display(),
+                "copied Arch public keyring into xpm keyring home"
+            );
+        }
+        Err(err) => {
+            tracing::warn!(
+                source = %config.options.arch_keyring_dir.display(),
+                destination = %destination.display(),
+                error = %err,
+                "could not refresh Arch keyring; using available trust stores"
+            );
+        }
+    }
+}
+
+fn path_is_writable(path: &Path) -> bool {
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+    let probe = if path.exists() {
+        path.to_path_buf()
+    } else {
+        match path.parent() {
+            Some(parent) if parent.as_os_str().is_empty() => PathBuf::from("."),
+            Some(parent) => parent.to_path_buf(),
+            None => return false,
+        }
+    };
+    let Ok(probe) = CString::new(probe.as_os_str().as_bytes()) else {
+        return false;
+    };
+    unsafe { libc::access(probe.as_ptr(), libc::W_OK) == 0 }
 }
 
 /// Routes the parsed CLI command to its implementation.

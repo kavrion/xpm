@@ -9,6 +9,8 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use sha2::{Digest, Sha256};
+
 use xpm_core::journal::{Journal, JournalPackage};
 
 /// Temporary installation root plus the paths the CLI needs.
@@ -37,7 +39,7 @@ impl Fixture {
         fs::write(
             &config,
             format!(
-                "[options]\nroot_dir = \"{}\"\ndb_path = \"{}\"\ncache_dir = \"{}\"\nsig_level = \"never\"\n",
+                "[options]\nroot_dir = \"{}\"\ndb_path = \"{}\"\ncache_dir = \"{}\"\nsig_level = \"never\"\nalpm_hooks = true\n",
                 root.display(),
                 db_path.display(),
                 cache_dir.display()
@@ -82,14 +84,6 @@ impl Fixture {
         .expect("hook file");
     }
 
-    fn append_config(&self, extra: &str) {
-        let mut file = fs::OpenOptions::new()
-            .append(true)
-            .open(&self.config)
-            .expect("open config");
-        file.write_all(extra.as_bytes()).expect("append config");
-    }
-
     fn journal_dir(&self) -> PathBuf {
         self.db_path.join("journal")
     }
@@ -112,6 +106,13 @@ impl Fixture {
             .to_string()
     }
 
+    fn read_db_origin(&self, name: &str) -> String {
+        fs::read_to_string(self.local_db().join(name).join("origin"))
+            .expect("read origin")
+            .trim()
+            .to_string()
+    }
+
     /// Builds a minimal valid `.xp` package in the cache. `version` is the
     /// full version (`0.9-1`, version plus release).
     fn cache_package(&self, name: &str, version: &str) -> PathBuf {
@@ -120,13 +121,20 @@ impl Fixture {
         let pkginfo = format!(
             "pkgname = {name}\npkgver = {pkgver}-{release}\npkgdesc = test\narch = x86_64\n"
         );
-        let mtree =
-            "#mtree\n./usr type=dir mode=0755 uid=0 gid=0\n./usr/share type=dir mode=0755 uid=0 gid=0\n";
+        let payload = format!("{name} {version}\n");
+        let digest = Sha256::digest(payload.as_bytes())
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>();
+        let mtree = format!(
+            "#mtree\n./usr type=dir mode=0755 uid=0 gid=0\n./usr/share type=dir mode=0755 uid=0 gid=0\n./usr/share/{name}.txt type=file mode=0644 size={} sha256digest={digest} uid=0 gid=0\n",
+            payload.len()
+        );
 
         let mut raw_tar = Vec::new();
         {
             let mut builder = tar::Builder::new(&mut raw_tar);
-            for (entry, data) in [(".PKGINFO", pkginfo.as_str()), (".MTREE", mtree)] {
+            for (entry, data) in [(".PKGINFO", pkginfo.as_str()), (".MTREE", &mtree)] {
                 let bytes = data.as_bytes();
                 let mut header = tar::Header::new_gnu();
                 header.set_path(entry).unwrap();
@@ -149,6 +157,13 @@ impl Fixture {
             header.set_entry_type(tar::EntryType::Directory);
             header.set_cksum();
             builder.append(&header, &[][..]).unwrap();
+            let mut header = tar::Header::new_gnu();
+            let payload_path = format!("usr/share/{name}.txt");
+            header.set_path(&payload_path).unwrap();
+            header.set_size(payload.len() as u64);
+            header.set_mode(0o644);
+            header.set_cksum();
+            builder.append(&header, payload.as_bytes()).unwrap();
             builder.finish().unwrap();
         }
 

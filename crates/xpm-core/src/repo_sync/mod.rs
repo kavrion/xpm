@@ -9,7 +9,7 @@ use std::time::Duration;
 use crate::config::{Repository, SigLevel};
 use crate::progress::{format_mib, percentage, ParallelDownloadProgress};
 use crate::repo_db::RepoEntry;
-use crate::signing::{verify_file, VerifyOutcome};
+use crate::signing::{verify_file_any, VerifyOutcome};
 use crate::{XpmError, XpmResult};
 use sha2::{Digest, Sha256};
 
@@ -60,13 +60,17 @@ mod progress;
 mod transfer;
 mod verify;
 
-pub use db::{files_database_dirty, sync_repo_databases, sync_repo_databases_with_options};
+pub use db::{
+    files_database_dirty, sync_repo_databases, sync_repo_databases_with_options,
+    sync_repo_databases_with_options_keyrings,
+};
 pub use download::{
     download_first_available, download_first_available_checked, download_first_available_quiet,
     download_first_available_tracked, package_download_candidates,
 };
 pub use verify::{
-    sha256_hex_file, verify_remote_signature, verify_remote_signature_any, verify_sha256,
+    sha256_hex_file, verify_remote_signature, verify_remote_signature_any,
+    verify_remote_signature_any_keyrings, verify_remote_signature_keyrings, verify_sha256,
 };
 
 use download::{download_with_retries, download_with_retries_outcome, http_client};

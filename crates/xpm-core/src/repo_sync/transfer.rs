@@ -90,7 +90,11 @@ pub(super) fn download_once_conditional(
     }
     let temp_path = unique_temp_path(dest);
     let result = (|| -> XpmResult<()> {
-        let mut file = fs::File::create(&temp_path)?;
+        // Buffer downloads into 1 MiB writes: concurrent package downloads on
+        // filesystems with per-write block allocation (ext4-ro) otherwise
+        // fragment large packages into thousands of tiny extents.
+        let raw_file = fs::File::create(&temp_path)?;
+        let mut file = std::io::BufWriter::with_capacity(1024 * 1024, raw_file);
         let mut hasher = expected_sha256.map(|_| Sha256::new());
         let mut downloaded: u64 = 0;
         let mut buffer = [0u8; 65536];
@@ -189,7 +193,8 @@ fn copy_local_file(
 
     let temp_path = unique_temp_path(dest);
     let result = (|| -> XpmResult<()> {
-        let mut output = fs::File::create(&temp_path)?;
+        let raw_output = fs::File::create(&temp_path)?;
+        let mut output = std::io::BufWriter::with_capacity(1024 * 1024, raw_output);
         let mut buffer = [0u8; 65536];
         loop {
             let read = input.read(&mut buffer)?;

@@ -9,9 +9,9 @@ Versión del proyecto: `0.1.1`. La referencia de comandos en español es
 - [Referencia CLI](cli.md) — comandos, flags, variables de entorno y códigos de salida.
 - [Uso](usage.md) — guía práctica de comandos y configuración.
 - [Arquitectura](architecture.md) — diseño interno, módulos, transacciones y datos.
-- [Resumen y estado](overview-and-status.md) — alcance, estado actual y problemas conocidos.
+- [Resumen y estado](overview-and-status.md) — alcance, estado actual y bloqueos resueltos.
 - [Mapa de módulos](module-map.md) — índice del árbol de fuentes y "¿dónde encuentro…?".
-- [Notas de integración](future-integration.md) — trabajo pendiente antes de que xpm sea la vía principal.
+- [Notas de integración](future-integration.md) — notas de integración, interfaces estables y trabajo de producción pendiente.
 - [Instalar y actualizar](install-and-upgrade.md) — flujo rápido de instalación y upgrades.
 - [Política de kernels Kavrion](kernel-policy.md) — datos de política opt-in, `--force` y perfil activo.
 - [Integración con Kavrion](kavrion-integration.md) — comandos `xpm kavrion` opt-in, metadatos/índice de módulos y diagnóstico de `linux` versionado.

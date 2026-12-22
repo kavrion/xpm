@@ -165,13 +165,21 @@ preparan el registro antes de reemplazar archivos mediante `LocalDbHook::prepare
 
 ## Firma
 
-`signing.rs` verifica firmas OpenPGP separadas mediante el binario `gpg` del sistema,
-manteniendo como autoridad el keyring de pacman y keyboxd:
+`signing.rs` verifica firmas OpenPGP separadas mediante el binario `gpg` del sistema. El
+home de keyring nativo de xpm es `/etc/xpm/gnupg`; el keyring de Arch en
+`/etc/pacman.d/gnupg` (`arch_keyring_dir`) se usa como trust store adicional, mientras que
+la base de datos local de pacman sigue siendo un opt-in explícito de compatibilidad:
 
 - `verify_file` ejecuta `gpg --batch --no-tty --verify <sig> <artifact>` y clasifica el
-  resultado como `Good`, `UnknownKey` o `Bad`.
-- Se soportan los layouts de keyring de pacman (`pubring.kbx`, `pubring.gpg`,
-  `trustedkeys.gpg`); xpm no enlaza una segunda implementación OpenPGP.
+  resultado como `Good`, `UnknownKey` o `Bad`. Cada keyring se prueba en orden; `UnknownKey`
+  pasa al siguiente trust store y un `Bad` decisivo detiene la verificación.
+- Se soportan los layouts de keyring (`pubring.kbx`, `pubring.gpg`, `trustedkeys.gpg`); xpm
+  no enlaza una segunda implementación OpenPGP.
+- `keyring.rs` rota el keyring de Arch al home GnuPG de xpm antes de `sync`/transacciones:
+  exporta los certificados públicos de `/etc/pacman.d/gnupg` y los importa en
+  `/etc/xpm/gnupg`. Solo se manejan claves públicas; las privadas nunca se copian. Si el
+  destino no se puede escribir, se omite el refresco y la verificación sigue intentando
+  ambos keyrings.
 - Las verificaciones de paquetes correctas se cachean en `<artifact>.sig.verified`, con el
   SHA-256 del paquete, el SHA-256 de la firma y la identidad del trust store. El hash del
   paquete se reutiliza del prefetch en lugar de recalcularlo.
@@ -255,14 +263,18 @@ db_path = "/var/lib/xpm/"
 cache_dir = "/var/cache/xpm/pkg/"
 log_file = "/var/log/xpm.log"
 gpg_dir = "/etc/xpm/gnupg/"     # default del código
-sig_level = "optional"               # optional | required | never
+arch_keyring_dir = "/etc/pacman.d/gnupg/"
+sig_level = "required"               # optional | required | never
 color = true
 parallel_downloads = 10            # default
 # parallel_upgrade_extract = false # extracción paralela opt-in de upgrades seguros
 check_space = true
-alpm_hooks = true                    # false skips pacman-style .hook files
-# database_sig_level = "optional"    # fallback a sig_level
+alpm_hooks = false                   # opt-in pacman-style .hook files
+# database_sig_level = "required"    # fallback a sig_level
 # scriptlet_mode = "auto"            # auto | skip | require
+# scriptlet_allowlist = ["glibc"]    # opcional: solo estos globs en auto
+# arch_repositories = true           # añade core/extra/multilib con arch_mirrors
+# arch_mirrors = ["https://geo.mirror.pkgbuild.com/$repo/os/$arch"]
 # shell_integration = false          # shims en ~/.local/bin para roots no-root
 # architecture = "x86_64"            # autodetectado si no se define
 # hold_pkg = ["linux"]
@@ -280,12 +292,28 @@ Notas:
 - Si el archivo no existe, xpm cae a los defaults integrados (`XpmConfig::default`), cuyo único
   repositorio es `x` en `https://equislinux.github.io/x-repo/x/$arch`.
 - El directorio GPG se resuelve con `effective_gpg_dir()`: el `gpg_dir` configurado si existe,
-  luego el keyring nativo `/etc/xpm/gnupg`. El keyring de pacman solo se usa si se configura
-  explícitamente.
+  luego el keyring nativo `/etc/xpm/gnupg` y finalmente el valor configurado.
+- La verificación de firmas prueba primero el keyring de xpm y el keyring de Arch en
+  `/etc/pacman.d/gnupg` (`arch_keyring_dir`) como trust store adicional cuando está
+  presente. En `sync`/transacciones, xpm exporta los certificados públicos del keyring de
+  Arch y los importa en su home GnuPG; solo claves públicas, las privadas nunca se copian.
+  Si el home del keyring no se puede escribir, la verificación sigue probando ambos
+  keyrings. La base de datos local de pacman sigue siendo un opt-in explícito de
+  compatibilidad.
+- Los builds en chroot limpio (`xpm build --chroot`) eligen los jobs según `MemTotal`: un
+  entero positivo en `XPM_BUILD_JOBS` anula la heurística; si no, `1` con menos de 10 GiB,
+  `min(CPUs, 4)` con menos de 16 GiB y `min(CPUs, 8)` en el resto. El valor se exporta dentro
+  del chroot como `MAKEFLAGS=-j<jobs>`, `CARGO_BUILD_JOBS` y
+  `CMAKE_BUILD_PARALLEL_LEVEL`; las ejecuciones directas de `makepkg` sin chroot no se ven
+  afectadas.
 - La validación de config rechaza `parallel_downloads = 0`, nombres de repo vacíos y
   repositorios sin servidores.
 - `sig_level` puede definirse globalmente o por repositorio; el valor por repo gana si está
-  presente.
+  presente. `arch_repositories = true` (o el perfil Kavrion `arch-compat`) añade
+  `core`/`extra`/`multilib` con `sig_level = "required"` y
+  `database_sig_level = "optional"` usando `arch_mirrors`/`arch_mirror`.
+- `alpm_hooks` es `false` por defecto; `scriptlet_allowlist` permite acotar los
+  `.INSTALL` en modo `auto`.
 - Los repositorios añadidos por el usuario se guardan individualmente en
   `/etc/xpm.d/<name>.toml` y se gestionan con `xpm repo add/remove/list`.
 - Las variables de URL `$repo` y `$arch` se sustituyen en el momento del fetch.

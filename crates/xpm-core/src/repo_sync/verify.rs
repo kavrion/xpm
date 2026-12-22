@@ -33,26 +33,42 @@ fn trust_store_path(keyring_path: &Path) -> PathBuf {
     keyring_path.to_path_buf()
 }
 
-fn trust_store_identity(keyring_path: &Path) -> Option<(String, u64, u128)> {
-    let path = trust_store_path(keyring_path);
-    let metadata = fs::metadata(&path).ok()?;
-    let modified_ns = metadata
-        .modified()
-        .ok()
-        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
-        .map(|duration| duration.as_nanos())
-        .unwrap_or(0);
-    Some((
-        path.to_string_lossy().into_owned(),
-        metadata.len(),
-        modified_ns,
-    ))
+fn trust_store_identity(keyring_paths: &[PathBuf]) -> Option<(String, u64, u128)> {
+    let mut parts = Vec::new();
+    let mut total_len = 0u64;
+    let mut max_mtime = 0u128;
+    for keyring in keyring_paths {
+        let path = trust_store_path(keyring);
+        let metadata = fs::metadata(&path).ok()?;
+        let modified_ns = metadata
+            .modified()
+            .ok()
+            .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0);
+        total_len = total_len.saturating_add(metadata.len());
+        max_mtime = max_mtime.max(modified_ns);
+        parts.push(format!(
+            "{}:{}:{}",
+            path.display(),
+            metadata.len(),
+            modified_ns
+        ));
+    }
+    if parts.is_empty() {
+        return None;
+    }
+    Some((parts.join("|"), total_len, max_mtime))
+}
+
+fn as_keyring_list(keyring_path: &Path) -> Vec<PathBuf> {
+    vec![keyring_path.to_path_buf()]
 }
 
 fn verified_cache_matches(
     sig_path: &Path,
     artifact_path: &Path,
-    keyring_path: &Path,
+    keyring_paths: &[PathBuf],
     expected_package_sha256: Option<&str>,
 ) -> bool {
     let Ok(text) = fs::read_to_string(verified_cache_path(sig_path)) else {
@@ -62,7 +78,7 @@ fn verified_cache_matches(
         return false;
     };
     let Some((trust_store, trust_store_len, trust_store_mtime_ns)) =
-        trust_store_identity(keyring_path)
+        trust_store_identity(keyring_paths)
     else {
         return false;
     };
@@ -91,11 +107,11 @@ fn verified_cache_matches(
 fn write_verified_cache(
     sig_path: &Path,
     artifact_path: &Path,
-    keyring_path: &Path,
+    keyring_paths: &[PathBuf],
     expected_package_sha256: Option<&str>,
 ) {
     let Some((trust_store, trust_store_len, trust_store_mtime_ns)) =
-        trust_store_identity(keyring_path)
+        trust_store_identity(keyring_paths)
     else {
         return;
     };
@@ -137,12 +153,33 @@ pub fn verify_remote_signature_any(
     retries: u32,
     expected_package_sha256: Option<&str>,
 ) -> XpmResult<()> {
+    let keyrings = as_keyring_list(keyring_path);
+    verify_remote_signature_any_keyrings(
+        artifact_path,
+        sig_urls,
+        sig_level,
+        &keyrings,
+        retries,
+        expected_package_sha256,
+    )
+}
+
+/// Like [`verify_remote_signature_any`] but tries several trust stores in
+/// order (xpm's keyring and the Arch keyring).
+pub fn verify_remote_signature_any_keyrings(
+    artifact_path: &Path,
+    sig_urls: &[String],
+    sig_level: SigLevel,
+    keyring_paths: &[PathBuf],
+    retries: u32,
+    expected_package_sha256: Option<&str>,
+) -> XpmResult<()> {
     if sig_level == SigLevel::Never || sig_urls.is_empty() {
-        return verify_remote_signature(
+        return verify_remote_signature_keyrings(
             artifact_path,
             sig_urls.first().map(String::as_str).unwrap_or(""),
             sig_level,
-            keyring_path,
+            keyring_paths,
             retries,
         );
     }
@@ -156,7 +193,7 @@ pub fn verify_remote_signature_any(
         if verified_cache_matches(
             &cached_sig,
             artifact_path,
-            keyring_path,
+            keyring_paths,
             expected_package_sha256,
         ) {
             tracing::debug!(
@@ -167,12 +204,12 @@ pub fn verify_remote_signature_any(
         }
 
         if let Ok(VerifyOutcome::Good { key_id }) =
-            verify_file(artifact_path, &cached_sig, keyring_path)
+            verify_file_any(artifact_path, &cached_sig, keyring_paths)
         {
             write_verified_cache(
                 &cached_sig,
                 artifact_path,
-                keyring_path,
+                keyring_paths,
                 expected_package_sha256,
             );
             tracing::debug!(
@@ -193,11 +230,11 @@ pub fn verify_remote_signature_any(
         }
     }
     for sig_url in &unique {
-        match verify_remote_signature(
+        match verify_remote_signature_keyrings(
             artifact_path,
             sig_url,
             sig_level,
-            keyring_path,
+            keyring_paths,
             retries.min(1),
         ) {
             Ok(()) => {
@@ -205,7 +242,7 @@ pub fn verify_remote_signature_any(
                 write_verified_cache(
                     &sig_path,
                     artifact_path,
-                    keyring_path,
+                    keyring_paths,
                     expected_package_sha256,
                 );
                 return Ok(());
@@ -229,6 +266,17 @@ pub fn verify_remote_signature(
     sig_url: &str,
     sig_level: SigLevel,
     keyring_path: &Path,
+    retries: u32,
+) -> XpmResult<()> {
+    let keyrings = as_keyring_list(keyring_path);
+    verify_remote_signature_keyrings(artifact_path, sig_url, sig_level, &keyrings, retries)
+}
+
+pub fn verify_remote_signature_keyrings(
+    artifact_path: &Path,
+    sig_url: &str,
+    sig_level: SigLevel,
+    keyring_paths: &[PathBuf],
     retries: u32,
 ) -> XpmResult<()> {
     if sig_level == SigLevel::Never {
@@ -271,7 +319,7 @@ pub fn verify_remote_signature(
         return Ok(());
     }
 
-    let outcome = match verify_file(artifact_path, &sig_dest, keyring_path) {
+    let outcome = match verify_file_any(artifact_path, &sig_dest, keyring_paths) {
         Ok(outcome) => outcome,
         Err(err) => {
             let _ = fs::remove_file(verified_cache_path(&sig_dest));
@@ -374,21 +422,46 @@ mod tests {
         fs::write(&sig, b"signature").expect("signature");
         fs::write(&keyring, b"keyring-v1").expect("keyring");
 
-        assert!(!verified_cache_matches(&sig, &artifact, &keyring, None));
-        write_verified_cache(&sig, &artifact, &keyring, None);
-        assert!(verified_cache_matches(&sig, &artifact, &keyring, None));
+        assert!(!verified_cache_matches(
+            &sig,
+            &artifact,
+            std::slice::from_ref(&keyring),
+            None
+        ));
+        write_verified_cache(&sig, &artifact, std::slice::from_ref(&keyring), None);
+        assert!(verified_cache_matches(
+            &sig,
+            &artifact,
+            std::slice::from_ref(&keyring),
+            None
+        ));
 
         fs::write(&artifact, b"changed").expect("artifact");
-        assert!(!verified_cache_matches(&sig, &artifact, &keyring, None));
+        assert!(!verified_cache_matches(
+            &sig,
+            &artifact,
+            std::slice::from_ref(&keyring),
+            None
+        ));
 
         fs::write(&artifact, b"package").expect("artifact");
-        write_verified_cache(&sig, &artifact, &keyring, None);
+        write_verified_cache(&sig, &artifact, std::slice::from_ref(&keyring), None);
         fs::write(&sig, b"other-signature").expect("signature");
-        assert!(!verified_cache_matches(&sig, &artifact, &keyring, None));
+        assert!(!verified_cache_matches(
+            &sig,
+            &artifact,
+            std::slice::from_ref(&keyring),
+            None
+        ));
 
         fs::write(&sig, b"signature").expect("signature");
-        write_verified_cache(&sig, &artifact, &keyring, None);
+        write_verified_cache(&sig, &artifact, std::slice::from_ref(&keyring), None);
         fs::write(&keyring, b"keyring-v2-changed").expect("keyring");
-        assert!(!verified_cache_matches(&sig, &artifact, &keyring, None));
+        assert!(!verified_cache_matches(
+            &sig,
+            &artifact,
+            std::slice::from_ref(&keyring),
+            None
+        ));
     }
 }

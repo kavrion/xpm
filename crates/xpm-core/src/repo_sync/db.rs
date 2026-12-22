@@ -124,7 +124,7 @@ fn download_metadata(
     mirror: &str,
     retries: u32,
     sig_level: SigLevel,
-    keyring_path: &Path,
+    keyring_paths: &[PathBuf],
     force: bool,
     show_progress: bool,
 ) -> XpmResult<PreparedMetadata> {
@@ -197,7 +197,9 @@ fn download_metadata(
         }
     }
 
-    if let Err(err) = verify_remote_signature(temp, sig_url, sig_level, keyring_path, retries) {
+    if let Err(err) =
+        verify_remote_signature_keyrings(temp, sig_url, sig_level, keyring_paths, retries)
+    {
         let _ = fs::remove_file(temp);
         return Err(err);
     }
@@ -245,6 +247,28 @@ pub fn sync_repo_databases_with_options(
     keyring_path: &Path,
     options: SyncOptions,
 ) -> XpmResult<RepoSyncResult> {
+    sync_repo_databases_with_options_keyrings(
+        repo,
+        arch,
+        sync_dir,
+        retries,
+        default_database_sig_level,
+        &[keyring_path.to_path_buf()],
+        options,
+    )
+}
+
+/// Like [`sync_repo_databases_with_options`] but accepts several trust
+/// stores (xpm's native keyring plus the Arch keyring).
+pub fn sync_repo_databases_with_options_keyrings(
+    repo: &Repository,
+    arch: &str,
+    sync_dir: &Path,
+    retries: u32,
+    default_database_sig_level: SigLevel,
+    keyring_paths: &[PathBuf],
+    options: SyncOptions,
+) -> XpmResult<RepoSyncResult> {
     fs::create_dir_all(sync_dir)?;
 
     let db_dest = sync_dir.join(format!("{}.db", repo.name));
@@ -279,7 +303,7 @@ pub fn sync_repo_databases_with_options(
                     base,
                     retries,
                     sig_level,
-                    keyring_path,
+                    keyring_paths,
                     options.force,
                     true,
                 )
@@ -295,7 +319,7 @@ pub fn sync_repo_databases_with_options(
                         base,
                         retries,
                         sig_level,
-                        keyring_path,
+                        keyring_paths,
                         files_force,
                         false,
                     )
@@ -384,7 +408,7 @@ pub fn sync_repo_databases_with_options(
                     base,
                     retries,
                     sig_level,
-                    keyring_path,
+                    keyring_paths,
                     true,
                     false,
                 ) {

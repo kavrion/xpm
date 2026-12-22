@@ -22,6 +22,7 @@ pub(super) fn run(
         config.options.shell_integration && config.options.root_dir != Path::new("/"),
     );
     tx.set_scriptlet_mode(config.options.scriptlet_mode);
+    tx.set_scriptlet_allowlist(config.options.scriptlet_allowlist.clone());
     if let Some(policy) = active_kernel_policy(config)? {
         tx.set_kernel_policy(policy.policy);
     }
@@ -40,9 +41,9 @@ pub(super) fn run(
         &arch,
         cache_dir,
         config.options.parallel_downloads,
-        false,
+        true,
     )?;
-    let keyring_path = config.options.keyring_path();
+    let keyring_paths = config.options.keyring_paths();
     let verification = verify_signatures_parallel(
         &plan.resolved,
         &mirrors,
@@ -50,7 +51,7 @@ pub(super) fn run(
         args.needed,
         &arch,
         cache_dir,
-        &keyring_path,
+        &keyring_paths,
         config.options.sig_level,
         config.options.parallel_downloads,
     )?;
@@ -78,6 +79,13 @@ pub(super) fn run(
     for (metadata, index) in parsed.into_iter().zip(metadata_indices) {
         remote_metadata[index] = Some(metadata);
     }
+
+    let local_origin = Some(
+        args.origin
+            .clone()
+            .filter(|origin| !origin.trim().is_empty())
+            .unwrap_or_else(|| "local".to_string()),
+    );
 
     // Phase 1a: local package files (already "downloaded")
     for (path, metadata) in &plan.local_metadata {
@@ -142,7 +150,7 @@ pub(super) fn run(
                 version.clone(),
                 path.to_path_buf(),
                 pkg_reason,
-                Some("local".to_string()),
+                local_origin.clone(),
             )
             .context("failed to add local upgrade to transaction")?;
         } else {
@@ -152,7 +160,7 @@ pub(super) fn run(
                 version.clone(),
                 path.to_path_buf(),
                 pkg_reason,
-                Some("local".to_string()),
+                local_origin.clone(),
             )
             .context("failed to add local install to transaction")?;
         }

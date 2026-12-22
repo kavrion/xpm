@@ -7,9 +7,9 @@ use super::*;
 #[serde(rename_all = "lowercase")]
 pub enum SigLevel {
     /// Signature verification is mandatory.
+    #[default]
     Required,
     /// Signature is checked if present, but not required.
-    #[default]
     Optional,
     /// Signature verification is disabled.
     Never,
@@ -74,6 +74,19 @@ pub struct GeneralOptions {
     pub shell_integration: bool,
     /// Whether package `.INSTALL` scriptlets run (auto/skip/require).
     pub scriptlet_mode: ScriptletMode,
+    /// Optional allowlist of package name globs whose `.INSTALL` scriptlets
+    /// may run in `auto` mode. Empty means all packages are allowed.
+    pub scriptlet_allowlist: Vec<String>,
+    /// Automatically configure the official Arch repositories (`core`, `extra`
+    /// and `multilib`) using [`Self::arch_mirrors`].
+    pub arch_repositories: bool,
+    /// Arch mirror templates used for `arch_repositories`.
+    pub arch_mirrors: Vec<String>,
+    /// Single Arch mirror template (compatibility alias, prepended to
+    /// [`Self::arch_mirrors`]).
+    pub arch_mirror: Option<String>,
+    /// GnuPG home of the Arch keyring imported into xpm's keyring.
+    pub arch_keyring_dir: PathBuf,
 }
 
 impl GeneralOptions {
@@ -97,15 +110,78 @@ impl GeneralOptions {
     /// Prefer a legacy `trustedkeys.gpg` file or GnuPG's `pubring.gpg` inside
     /// the effective keyring directory.
     pub fn keyring_path(&self) -> PathBuf {
-        let dir = self.effective_gpg_dir();
-        for candidate in ["trustedkeys.gpg", "pubring.gpg"] {
-            let path = dir.join(candidate);
-            if path.is_file() {
-                return path;
+        keyring_file_in(&self.effective_gpg_dir())
+    }
+
+    /// All trust stores used for signature verification: the xpm keyring
+    /// first, then the Arch keyring when it is configured and exists.
+    ///
+    /// Trying both keeps official Arch mirrors verifiable with the Arch
+    /// keyring while the Kavrion repository stays anchored to xpm's own
+    /// keyring home.
+    pub fn keyring_paths(&self) -> Vec<PathBuf> {
+        let primary = self.keyring_path();
+        let mut paths = vec![primary.clone()];
+        if let Some(arch) = self.arch_keyring_file() {
+            let same_dir = arch
+                .parent()
+                .zip(primary.parent())
+                .is_some_and(|(a, b)| a == b);
+            if !same_dir && !paths.contains(&arch) {
+                paths.push(arch);
             }
         }
-        dir.join("trustedkeys.gpg")
+        paths
     }
+
+    /// Keyring file used by official Arch repositories, if present.
+    pub fn arch_keyring_file(&self) -> Option<PathBuf> {
+        let dir = &self.arch_keyring_dir;
+        if !dir.is_dir() {
+            return None;
+        }
+        for candidate in ["pubring.kbx", "pubring.gpg", "trustedkeys.gpg"] {
+            let path = dir.join(candidate);
+            if path.is_file() {
+                return Some(path);
+            }
+        }
+        None
+    }
+
+    /// Arch mirror templates for [`XpmConfig::apply_arch_repositories`].
+    pub fn effective_arch_mirrors(&self) -> Vec<String> {
+        let mut mirrors = Vec::new();
+        if let Some(single) = self.arch_mirror.as_deref() {
+            let single = single.trim();
+            if !single.is_empty() {
+                mirrors.push(single.to_string());
+            }
+        }
+        for mirror in &self.arch_mirrors {
+            let mirror = mirror.trim();
+            if !mirror.is_empty() && !mirrors.contains(&mirror.to_string()) {
+                mirrors.push(mirror.to_string());
+            }
+        }
+        if mirrors.is_empty() {
+            mirrors = DEFAULT_ARCH_MIRRORS
+                .iter()
+                .map(|mirror| (*mirror).to_string())
+                .collect();
+        }
+        mirrors
+    }
+}
+
+fn keyring_file_in(dir: &Path) -> PathBuf {
+    for candidate in ["trustedkeys.gpg", "pubring.gpg", "pubring.kbx"] {
+        let path = dir.join(candidate);
+        if path.is_file() {
+            return path;
+        }
+    }
+    dir.join("trustedkeys.gpg")
 }
 
 impl Default for GeneralOptions {
@@ -120,15 +196,20 @@ impl Default for GeneralOptions {
             ignore_pkg: Vec::new(),
             ignore_group: Vec::new(),
             architecture: None,
-            sig_level: SigLevel::Optional,
+            sig_level: SigLevel::Required,
             database_sig_level: None,
             color: true,
             parallel_downloads: 10,
             parallel_upgrade_extract: false,
             check_space: true,
-            alpm_hooks: true,
+            alpm_hooks: false,
             shell_integration: false,
             scriptlet_mode: ScriptletMode::Auto,
+            scriptlet_allowlist: Vec::new(),
+            arch_repositories: false,
+            arch_mirrors: Vec::new(),
+            arch_mirror: None,
+            arch_keyring_dir: PathBuf::from(PACMAN_GPG_DIR),
         }
     }
 }
@@ -151,8 +232,8 @@ impl Default for XpmConfig {
             repositories: vec![Repository {
                 name: "x".to_string(),
                 server: vec!["https://equislinux.github.io/x-repo/x/$arch".into()],
-                sig_level: None,
-                database_sig_level: None,
+                sig_level: Some(SigLevel::Required),
+                database_sig_level: Some(SigLevel::Required),
             }],
         }
     }

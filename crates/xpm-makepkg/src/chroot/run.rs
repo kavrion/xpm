@@ -37,11 +37,47 @@ pub(super) fn makepkg_line(options: &BuildOptions) -> String {
     makepkg
 }
 
+/// Choose build parallelism from available RAM so small VMs do not OOM while
+/// compiling large Rust/C++ packages. `XPM_BUILD_JOBS` overrides the heuristic.
+pub(super) fn build_jobs() -> usize {
+    if let Ok(value) = std::env::var("XPM_BUILD_JOBS") {
+        if let Ok(jobs) = value.parse::<usize>() {
+            if jobs > 0 {
+                return jobs;
+            }
+        }
+    }
+    let mem_mb = std::fs::read_to_string("/proc/meminfo")
+        .ok()
+        .and_then(|text| {
+            text.lines()
+                .find(|line| line.starts_with("MemTotal:"))
+                .and_then(|line| line.split_whitespace().nth(1))
+                .and_then(|kb| kb.parse::<u64>().ok())
+        })
+        .map(|kb| kb / 1024)
+        .unwrap_or(0);
+    let cpus = std::thread::available_parallelism()
+        .map(|count| count.get())
+        .unwrap_or(2);
+    if mem_mb > 0 && mem_mb < 10 * 1024 {
+        1
+    } else if mem_mb > 0 && mem_mb < 16 * 1024 {
+        cpus.min(4)
+    } else {
+        cpus.min(8)
+    }
+}
+
 pub(super) fn makepkg_environment(options: &BuildOptions) -> String {
+    let jobs = build_jobs();
     let mut environment = String::from(
         "env -u LDFLAGS -u CFLAGS -u CXXFLAGS HOME=/home/build \
          PACMAN=/usr/local/bin/pacman PKGDEST=/pkgdest PKGEXT=.pkg.tar.zst",
     );
+    environment.push_str(&format!(
+        " MAKEFLAGS=-j{jobs} CARGO_BUILD_JOBS={jobs} CMAKE_BUILD_PARALLEL_LEVEL={jobs}"
+    ));
     if options.srcdest.is_some() {
         environment.push_str(" SRCDEST=/srcdest SRCPKGDEST=/srcdest");
     }

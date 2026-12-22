@@ -14,6 +14,7 @@ pub(super) fn cmd_sync_with_options(
     let force = if args.force { " (forced)" } else { "" };
     println!(":: Synchronizing package databases{force}...");
 
+    refresh_keyrings(config);
     let _lock = FileLock::acquire(&config.options.db_path.join("transaction.lock"))?;
     let mut failures: Vec<(String, String)> = Vec::new();
 
@@ -38,7 +39,7 @@ pub(super) fn cmd_sync_with_options(
             .options
             .database_sig_level
             .unwrap_or(config.options.sig_level),
-        config.options.keyring_path(),
+        config.options.keyring_paths(),
         sync_options,
     );
     let mut remote_by_repo: HashMap<String, Result<xpm_core::repo_sync::RepoSyncResult, XpmError>> =
@@ -199,7 +200,7 @@ pub(super) fn sync_repositories_in_parallel(
     retries: u32,
     max_parallel: usize,
     default_database_sig_level: xpm_core::config::SigLevel,
-    keyring_path: PathBuf,
+    keyring_paths: Vec<PathBuf>,
     options: SyncOptions,
 ) -> Vec<(
     String,
@@ -214,17 +215,17 @@ pub(super) fn sync_repositories_in_parallel(
             let repo_clone = repo.clone();
             let arch_owned = arch.to_string();
             let sync_dir_owned = sync_dir.to_path_buf();
-            let keyring_path_owned = keyring_path.clone();
+            let keyring_paths_owned = keyring_paths.clone();
 
             handles.push(thread::spawn(move || {
                 let name = repo_clone.name.clone();
-                let result = sync_repo_databases_with_options(
+                let result = xpm_core::repo_sync::sync_repo_databases_with_options_keyrings(
                     &repo_clone,
                     &arch_owned,
                     &sync_dir_owned,
                     retries,
                     default_database_sig_level,
-                    &keyring_path_owned,
+                    &keyring_paths_owned,
                     options,
                 );
                 (name, result)

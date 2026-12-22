@@ -3,9 +3,9 @@
 # ──────────────────────────────────────────────────────────────────────────────
 #
 # This is the example configuration file. Copy it to /etc/xpm.conf and edit
-# to suit your system.
-#
-# See xpm(8) for details on configuration directives.
+# to suit your system. Production defaults enforce signed packages and signed
+# databases; official Arch repositories override the database level to
+# `optional` because Arch mirrors publish signed packages but not `.db.sig`.
 # ──────────────────────────────────────────────────────────────────────────────
 
 [options]
@@ -24,15 +24,20 @@ log_file = "/var/log/xpm.log"
 # GPG keyring directory (default: /etc/xpm/gnupg/)
 gpg_dir = "/etc/xpm/gnupg/"
 
+# Arch keyring source imported/rotated into gpg_dir on sync and transactions.
+# Only public keys are exported/imported; private key material is never copied.
+arch_keyring_dir = "/etc/pacman.d/gnupg/"
+
 # System architecture (auto-detected if not set)
 # architecture = "x86_64"
 
-# Default signature verification level
-# Options: "required", "optional", "never"
-sig_level = "optional"
+# Default signature verification level.
+# Options: "required", "optional", "never". Default: "required".
+sig_level = "required"
 
-# Default database signature verification level (falls back to sig_level)
-# database_sig_level = "optional"
+# Default database signature verification level (falls back to sig_level).
+# Default: "required" (effective value through the sig_level fallback).
+database_sig_level = "required"
 
 # Enable colored terminal output
 color = true
@@ -52,14 +57,28 @@ check_space = true
 # Package scriptlet policy: auto, skip, or require
 # scriptlet_mode = "auto"
 
+# In `auto` mode, optionally restrict .INSTALL scriptlets to package names
+# matching one of these globs. Empty means every package is allowed.
+# scriptlet_allowlist = ["glibc", "systemd", "archlinux-keyring", "ca-certificates"]
+
 # Create ~/.local/bin shims and edit shell rc files for non-root roots
 # shell_integration = false
 
-# Execute pacman-style ALPM .hook files around transactions (default: true).
-# xpm gives hooks a temporary pacman query shim backed by its own database, so
-# hook scripts that call `pacman -Q...` do not need a synced pacman database.
-# Set XPM_PACMAN_SHIM=0 to disable that shim.
-alpm_hooks = true
+# Execute pacman-style ALPM .hook files around transactions (default: false).
+# Hooks are opt-in: they run arbitrary executables from package payloads.
+# Set to true only when you trust and need distro hooks such as generation
+# snapshots. The CLI flag --no-alpm-hooks disables them per command.
+alpm_hooks = false
+
+# Automatically add the official Arch repositories (core, extra, multilib)
+# using arch_mirrors. Existing [[repo]] blocks are never overwritten.
+# arch_repositories = false
+# arch_mirrors = [
+#     "https://geo.mirror.pkgbuild.com/$repo/os/$arch",
+#     "https://mirror.rackspace.com/archlinux/$repo/os/$arch",
+#     "https://mirrors.kernel.org/archlinux/$repo/os/$arch",
+# ]
+# arch_mirror = "https://geo.mirror.pkgbuild.com/$repo/os/$arch"
 
 # Packages that should never be upgraded
 # hold_pkg = ["linux", "linux-headers"]
@@ -81,20 +100,28 @@ alpm_hooks = true
 #   server — list of mirror URLs ($repo and $arch are substituted)
 #
 # Optional:
-#   sig_level — override the global signature level for this repo
+#   sig_level          — override the global signature level for this repo
+#   database_sig_level — override the database signature level for this repo
 
 [[repo]]
 name = "x"
 server = [
     "https://equislinux.github.io/x-repo/x/$arch",
 ]
+sig_level = "required"
+database_sig_level = "required"
 
-# Optional additional repositories can be appended below.
+# Official Arch repositories: packages are signed (required), databases do
+# not publish .db.sig (optional). The Arch keyring is rotated into gpg_dir.
 #
 # [[repo]]
 # name = "core"
-# server = ["https://mirror.rackspace.com/archlinux/$repo/os/$arch"]
+# server = ["https://geo.mirror.pkgbuild.com/$repo/os/$arch"]
+# sig_level = "required"
+# database_sig_level = "optional"
 #
 # [[repo]]
 # name = "extra"
-# server = ["https://mirror.rackspace.com/archlinux/$repo/os/$arch"]
+# server = ["https://geo.mirror.pkgbuild.com/$repo/os/$arch"]
+# sig_level = "required"
+# database_sig_level = "optional"

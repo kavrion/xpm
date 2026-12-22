@@ -169,13 +169,21 @@ through `LocalDbHook::prepare`.
 
 ## Signing
 
-`signing.rs` verifies detached OpenPGP signatures through the system `gpg` binary, keeping
-the pacman keyring and keyboxd policy authoritative:
+`signing.rs` verifies detached OpenPGP signatures through the system `gpg` binary. xpm's
+native keyring home is `/etc/xpm/gnupg`; the Arch keyring at `/etc/pacman.d/gnupg`
+(`arch_keyring_dir`) is used as an additional trust store, while the pacman local database
+remains an explicit compatibility opt-in:
 
 - `verify_file` runs `gpg --batch --no-tty --verify <sig> <artifact>` and classifies the
-  result as `Good`, `UnknownKey` or `Bad`.
-- pacman keyring layouts (`pubring.kbx`, `pubring.gpg`, `trustedkeys.gpg`) are supported;
-  xpm does not link a second OpenPGP implementation.
+  result as `Good`, `UnknownKey` or `Bad`. Each keyring is tried in order; `UnknownKey` moves
+  on to the next trust store and a decisive `Bad` stops.
+- Keyring layouts (`pubring.kbx`, `pubring.gpg`, `trustedkeys.gpg`) are supported; xpm does
+  not link a second OpenPGP implementation.
+- `keyring.rs` rotates the Arch keyring into xpm's GnuPG home before `sync`/transactions:
+  it exports public certificates from `/etc/pacman.d/gnupg` and imports them into
+  `/etc/xpm/gnupg`. Only public keys are handled; private keys are never copied. If the
+  destination is not writable, the refresh is skipped and verification still tries both
+  keyrings.
 - Successful package verifications are cached in `<artifact>.sig.verified`, keyed by the
   package SHA-256, signature SHA-256 and trust-store identity. The package hash is reused
   from the prefetch instead of hashing the package again.
@@ -256,14 +264,18 @@ db_path = "/var/lib/xpm/"
 cache_dir = "/var/cache/xpm/pkg/"
 log_file = "/var/log/xpm.log"
 gpg_dir = "/etc/xpm/gnupg/"     # code default
-sig_level = "optional"               # optional | required | never
+arch_keyring_dir = "/etc/pacman.d/gnupg/"
+sig_level = "required"               # optional | required | never
 color = true
 parallel_downloads = 10            # default
 # parallel_upgrade_extract = false # opt-in safe-upgrade extraction
 check_space = true
-alpm_hooks = true                    # false skips pacman-style .hook files
-# database_sig_level = "optional"    # falls back to sig_level
+alpm_hooks = false                   # opt-in pacman-style .hook files
+# database_sig_level = "required"    # falls back to sig_level
 # scriptlet_mode = "auto"            # auto | skip | require
+# scriptlet_allowlist = ["glibc"]    # optional: only these globs in auto
+# arch_repositories = true           # add core/extra/multilib with arch_mirrors
+# arch_mirrors = ["https://geo.mirror.pkgbuild.com/$repo/os/$arch"]
 # shell_integration = false          # ~/.local/bin shims for non-root roots
 # architecture = "x86_64"            # auto-detected if unset
 # hold_pkg = ["linux"]
@@ -281,11 +293,26 @@ Notes:
 - If the file does not exist, xpm falls back to built-in defaults (`XpmConfig::default`), whose
   single repository is `x` at `https://equislinux.github.io/x-repo/x/$arch`.
 - The GPG directory resolves through `effective_gpg_dir()`: the configured `gpg_dir` when it
-  exists, then the native `/etc/xpm/gnupg`. Pacman's keyring is used only when it is
-  configured explicitly.
+  exists, then the native `/etc/xpm/gnupg`, then the configured value.
+- Signature verification tries the xpm keyring first and the Arch keyring at
+  `/etc/pacman.d/gnupg` (`arch_keyring_dir`) as an additional trust store when present. On
+  `sync`/transactions, xpm exports public certificates from the Arch keyring and imports them
+  into its GnuPG home; public keys only, private keys are never copied. If the keyring home
+  is not writable, verification still tries both keyrings. The pacman local database remains
+  an explicit compatibility opt-in.
+- Clean-chroot builds (`xpm build --chroot`) choose jobs from `MemTotal`: a positive integer
+  `XPM_BUILD_JOBS` overrides; otherwise `1` below 10 GiB, `min(CPUs, 4)` below 16 GiB and
+  `min(CPUs, 8)` otherwise. The value is exported inside the chroot as
+  `MAKEFLAGS=-j<jobs>`, `CARGO_BUILD_JOBS` and `CMAKE_BUILD_PARALLEL_LEVEL`; direct
+  non-chroot `makepkg` runs are not affected.
 - Config validation rejects `parallel_downloads = 0`, empty repository names, and repositories
   without servers.
 - `sig_level` can be set globally or per repository; the per-repo value wins when present.
+  `arch_repositories = true` (or the Kavrion `arch-compat` profile) adds
+  `core`/`extra`/`multilib` with `sig_level = "required"` and
+  `database_sig_level = "optional"` using `arch_mirrors`/`arch_mirror`.
+- `alpm_hooks` defaults to `false`; `scriptlet_allowlist` restricts `.INSTALL`
+  scriptlets in `auto` mode.
 - User-added repositories are stored individually in `/etc/xpm.d/<name>.toml` and managed with
   `xpm repo add/remove/list`.
 - URL variables `$repo` and `$arch` are substituted at fetch time.

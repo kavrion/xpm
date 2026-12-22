@@ -181,6 +181,12 @@ ext4 or tmpfs) clean up the partial copy and fall through to overlayfs. If
 the overlay mount is unavailable too, a plain `cp -a` copy is made and the
 slower-but-correct fallback is reported once.
 
+Clean-chroot builds choose jobs from host memory: a positive integer
+`XPM_BUILD_JOBS` overrides the heuristic; otherwise jobs are `1` below 10 GiB,
+`min(CPUs, 4)` below 16 GiB and `min(CPUs, 8)` otherwise. The job count is
+exported inside the chroot as `MAKEFLAGS=-j<jobs>`, `CARGO_BUILD_JOBS` and
+`CMAKE_BUILD_PARALLEL_LEVEL`; direct non-chroot `makepkg` runs are unaffected.
+
 ### `bootstrap` — Bootstrap an empty root
 
 Prepare the target root and install the base system with xpm, without pacman or
@@ -677,8 +683,9 @@ installation root is not `/`, xpm enables shell integration and creates command 
 
 `RUST_LOG` is honoured through `tracing-subscriber`'s `EnvFilter` to control log verbosity.
 `docs/en/cli.md` additionally documents `XPM_HOOKS_DIR`, `XPM_ALPM_HOOKS_DIRS`,
-`XPM_PACMAN_SHIM`, `XPM_ALPM_HOOKS_NO_CHROOT`, `XPM_EXTRACT_WORKERS`, `XPM_NO_PROGRESS`
-and `X_GEN_STATE`. `XPM_CONFIG`, `XPM_CACHE_DIR` and `NO_COLOR` are not read by xpm; use
+`XPM_PACMAN_SHIM`, `XPM_ALPM_HOOKS_NO_CHROOT`, `XPM_EXTRACT_WORKERS`,
+`XPM_BUILD_JOBS` (clean-chroot build jobs override), `XPM_NO_PROGRESS` and
+`X_GEN_STATE`. `XPM_CONFIG`, `XPM_CACHE_DIR` and `NO_COLOR` are not read by xpm; use
 `--config`, `--cachedir` and `--no-color`.
 
 Current exit codes: `0` success, `1` runtime failure (not found, resolver/conflict, signature,

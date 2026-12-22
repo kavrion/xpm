@@ -256,7 +256,7 @@ src/
     ├── clone.rs                Snapshot / reflink / overlay / copy
     ├── prepare.rs              Build user, helpers, host keyring
     ├── mounts.rs               Bind mounts and mountpoints
-    ├── run.rs                  makepkg invocation and artifact collection
+    ├── run.rs                  makepkg invocation, memory-aware build jobs and artifact collection
     ├── cleanup.rs              WorkGuard, stale-root cleanup
     ├── util.rs                 root_command, ids, dates, quoting
     └── tests.rs                Chroot tests

@@ -156,7 +156,18 @@ pub(super) fn apply_entry_attrs(path: &Path, attrs: &EntryAttrs, symlink: bool) 
             )
         };
         if rc != 0 {
-            return Err(std::io::Error::last_os_error().into());
+            let err = std::io::Error::last_os_error();
+            let errno = err.raw_os_error();
+            let unprivileged = unsafe { libc::geteuid() } != 0;
+            if unprivileged
+                && matches!(
+                    errno,
+                    Some(libc::EPERM) | Some(libc::EACCES) | Some(libc::EOPNOTSUPP)
+                )
+            {
+                continue;
+            }
+            return Err(err.into());
         }
     }
 
