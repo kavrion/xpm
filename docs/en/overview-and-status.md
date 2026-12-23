@@ -33,7 +33,7 @@ tool `xpkg` (repo `equislinux/xpkg`); `xpm` consumes what `xpkg` produces.
 | Repositories | Arch `.db`/`.files` databases, multiple mirrors, conditional sync (ETag/304) and the native GitHub-hosted `.xp` endpoint. |
 | Verification | Detached OpenPGP signatures for packages and databases, per-repository `sig_level`, native and Arch trust stores, and a verification cache for unchanged artifacts. |
 | Compatibility | Pacman-style aliases, `query`/`check`/`file-db` commands, and `check --repair` for corrupted local manifests. |
-| Performance | Parallel downloads, signature checks, metadata parsing and extraction; memory-aware clean-chroot build jobs (`XPM_BUILD_JOBS` override); cache reuse; opt-in parallel extraction of safe upgrades. |
+| Performance | Parallel downloads, signature checks, metadata parsing and extraction; regular-file extraction buffered with a 1 MiB `BufWriter` (avoids fragmentation and write amplification on ext4-ro); memory-aware clean-chroot build jobs (`XPM_BUILD_JOBS` override); cache reuse; opt-in parallel extraction of safe upgrades. |
 
 ## Where xpm sits
 

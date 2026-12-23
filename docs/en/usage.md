@@ -685,7 +685,7 @@ installation root is not `/`, xpm enables shell integration and creates command 
 `docs/en/cli.md` additionally documents `XPM_HOOKS_DIR`, `XPM_ALPM_HOOKS_DIRS`,
 `XPM_PACMAN_SHIM`, `XPM_ALPM_HOOKS_NO_CHROOT`, `XPM_EXTRACT_WORKERS`,
 `XPM_BUILD_JOBS` (clean-chroot build jobs override), `XPM_NO_PROGRESS` and
-`X_GEN_STATE`. `XPM_CONFIG`, `XPM_CACHE_DIR` and `NO_COLOR` are not read by xpm; use
+`X_GEN_STATE`. Regular-file extraction uses a 1 MiB `BufWriter` per file to keep payloads contiguous and reduce small writes on filesystems such as ext4-ro; the X installer combines it with `XPM_EXTRACT_WORKERS=1` and `parallel_downloads = 32`. `XPM_CONFIG`, `XPM_CACHE_DIR` and `NO_COLOR` are not read by xpm; use
 `--config`, `--cachedir` and `--no-color`.
 
 Current exit codes: `0` success, `1` runtime failure (not found, resolver/conflict, signature,

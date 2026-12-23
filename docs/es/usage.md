@@ -693,7 +693,10 @@ raíz de instalación no es `/`, xpm activa la integración de shell y crea shim
 verbosidad de los logs. [`cli.md`](cli.md) documenta además `XPM_HOOKS_DIR`,
 `XPM_ALPM_HOOKS_DIRS`, `XPM_PACMAN_SHIM`, `XPM_ALPM_HOOKS_NO_CHROOT`,
 `XPM_EXTRACT_WORKERS`, `XPM_BUILD_JOBS` (override de jobs de build en chroot
-limpio), `XPM_NO_PROGRESS` y `X_GEN_STATE`. `XPM_CONFIG`, `XPM_CACHE_DIR` y
+limpio), `XPM_NO_PROGRESS` y `X_GEN_STATE`. La extracción regular usa un
+`BufWriter` de 1 MiB por fichero para mantener datos contiguos y reducir
+escrituras pequeñas en filesystems como ext4-ro; en el instalador de X se
+combina con `XPM_EXTRACT_WORKERS=1` y `parallel_downloads = 32`. `XPM_CONFIG`, `XPM_CACHE_DIR` y
 `NO_COLOR` no los lee xpm; usa `--config`, `--cachedir` y `--no-color`.
 
 Códigos de salida actuales: `0` éxito, `1` fallo de runtime (paquete no encontrado,
