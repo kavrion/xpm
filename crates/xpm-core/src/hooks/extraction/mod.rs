@@ -1,6 +1,39 @@
 //! Package file extraction hook and backup/config handling.
 
+use std::io::Write;
+
 use super::*;
+
+/// Stream one regular-file entry through a 1 MiB write buffer.
+///
+/// Package extraction on filesystems with per-write block allocation (for
+/// example ext4-ro without a journal) fragments large files and updates
+/// metadata for every 8 KiB copy chunk when tar writes straight to the file.
+/// Buffering keeps the payload contiguous and turns the copy into large
+/// sequential writes.
+fn unpack_regular_buffered<R: std::io::Read>(
+    entry: &mut tar::Entry<R>,
+    target: &Path,
+) -> XpmResult<()> {
+    let file = fs::File::create(target)?;
+    let mut writer = std::io::BufWriter::with_capacity(1024 * 1024, file);
+    std::io::copy(entry, &mut writer)?;
+    writer.flush()?;
+    Ok(())
+}
+
+fn unpack_entry<R: std::io::Read>(
+    entry: &mut tar::Entry<R>,
+    target: &Path,
+    regular: bool,
+) -> XpmResult<()> {
+    if regular {
+        unpack_regular_buffered(entry, target)
+    } else {
+        entry.unpack(target)?;
+        Ok(())
+    }
+}
 
 /// Extract package files to the filesystem.
 ///
@@ -145,7 +178,7 @@ impl Hook for FileExtractionHook {
 
             if write_pacnew {
                 let pacnew = append_suffix(&target, PACNEW_SUFFIX);
-                entry.unpack(&pacnew)?;
+                unpack_entry(&mut entry, &pacnew, is_regular_file)?;
                 apply_entry_attrs(&pacnew, &attrs, entry_type.is_symlink())?;
                 pacnew_files.push(normalized.clone());
                 continue;
@@ -162,7 +195,7 @@ impl Hook for FileExtractionHook {
                 }
             }
 
-            entry.unpack(&target)?;
+            unpack_entry(&mut entry, &target, is_regular_file)?;
             apply_entry_attrs(&target, &attrs, entry_type.is_symlink())?;
             installed_files.push(normalized.clone());
 

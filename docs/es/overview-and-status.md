@@ -36,7 +36,7 @@ consume lo que `xpkg` produce.
 | Repositorios | Bases `.db`/`.files` de Arch, múltiples mirrors, sync condicional (ETag/304) y el endpoint nativo `.xp` alojado en GitHub. |
 | Verificación | Firmas detached OpenPGP para paquetes y bases, `sig_level` por repositorio, trust stores nativo y de Arch y caché de verificación para artefactos sin cambios. |
 | Compatibilidad | Alias estilo pacman, comandos `query`/`check`/`file-db` y `check --repair` para manifiestos locales corruptos. |
-| Rendimiento | Descargas, comprobaciones de firma, parsing de metadata y extracción en paralelo; jobs de build por memoria en chroot limpio (override `XPM_BUILD_JOBS`); reutilización de caché; extracción paralela opt-in de upgrades seguros. |
+| Rendimiento | Descargas, comprobaciones de firma, parsing de metadata y extracción en paralelo; extracción regular amortiguada con `BufWriter` de 1 MiB (evita fragmentación y amplificación de escrituras en ext4-ro); jobs de build por memoria en chroot limpio (override `XPM_BUILD_JOBS`); reutilización de caché; extracción paralela opt-in de upgrades seguros. |
 
 ## Dónde se sitúa xpm
 

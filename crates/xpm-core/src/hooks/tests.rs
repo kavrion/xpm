@@ -397,6 +397,33 @@ fn extraction_preserves_setuid_mode() {
 }
 
 #[test]
+fn extraction_streams_large_regular_files_through_the_buffer() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let (root, db_tmp, mut ctx) = test_context(OperationType::Install);
+    ctx.pkg_name = "large".to_string();
+    let payload: Vec<u8> = (0..2_500_000usize).map(|i| (i % 251) as u8).collect();
+    let pkg = write_config_package(
+        db_tmp.path(),
+        "large",
+        "1.0-1",
+        &[("usr/share/large.bin", payload.as_slice())],
+        &[],
+    );
+    ctx.pkg_file = Some(pkg);
+
+    FileExtractionHook.run(&ctx).expect("extract");
+    let target = root.path().join("usr/share/large.bin");
+    assert_eq!(fs::read(&target).expect("read payload"), payload);
+    let mode = fs::metadata(&target)
+        .expect("metadata")
+        .permissions()
+        .mode()
+        & 0o7777;
+    assert_eq!(mode, 0o644);
+}
+
+#[test]
 fn install_keeps_existing_config_and_writes_pacnew() {
     let (root, db_tmp, mut ctx) = test_context(OperationType::Install);
     fs::create_dir_all(root.path().join("etc")).expect("etc dir");
