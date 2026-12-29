@@ -24,8 +24,8 @@ puro para la distribución X. Está diseñado como reemplazo nativo en Rust de
 - Gestión de repositorios con repos predefinidos y repos de usuario en
   `/etc/xpm.d/`.
 
-El proyecto pertenece a la organización `equislinux`. Los paquetes los
-construye la herramienta compañera `xpkg` (repo `equislinux/xpkg`); `xpm`
+El proyecto pertenece a la organización `kavrion`. Los paquetes los
+construye la herramienta compañera `xpkg` (repo `kavrion/xpkg`); `xpm`
 consume lo que `xpkg` produce.
 
 ## Qué hace
@@ -40,15 +40,19 @@ consume lo que `xpkg` produce.
 
 ## Dónde se sitúa xpm
 
-Cada componente vive en su propio repositorio de GitHub bajo `equislinux`:
+Los componentes actuales viven en repositorios de GitHub bajo `kavrion`
+(`repos/kernel` es composición fina, los servicios están en `repos/services`,
+el ABI neutral en `repos/abi` y la capa Linux en `repos/abi-linux`). El
+endpoint configurado por defecto en el código apunta al host histórico
+`equislinux.github.io/x-repo/x/$arch`.
 
-| Carpeta   | Repo                  | Rol |
-|-----------|-----------------------|-----|
-| `x`       | `equislinux/x`        | La distro (build archiso de imagen/ISO y aprovisionamiento) |
-| `scripts` | `equislinux/scripts`  | Payload de aprovisionamiento del sistema y CLI `x` |
-| `xpkg`    | `equislinux/xpkg`     | Herramienta de empaquetado Rust (builder) |
-| `xpm`     | `equislinux/xpm`      | Gestor de paquetes Rust (este repo) |
-| `x-repo`  | `equislinux/x-repo`   | Repositorios de paquetes (pacman `[x]` y `.xp` nativo) y portales |
+| Componente | Repo | Rol |
+|------------|------|-----|
+| `xpm` | `kavrion/xpm` | Gestor de paquetes Rust (este repo) |
+| `xpkg` | `kavrion/xpkg` | Herramienta de empaquetado Rust (builder) |
+| `xpm-aur` | `kavrion/xpm-aur` | Helper AUR que usa xpm como backend de transacciones |
+| `packaging` | `kavrion/packaging` | Payload de aprovisionamiento, CLI `x`, instalador e initramfs |
+| `mkxiso` | `kavrion/mkxiso` | Generador oficial de ISO live de X (Kavrion) |
 
 ## Estado actual
 

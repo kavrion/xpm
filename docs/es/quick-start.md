@@ -6,7 +6,7 @@ La referencia completa de comandos es [`cli.md`](cli.md).
 ## Instalar la última build publicada
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/equislinux/xpm/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/kavrion/xpm/main/install.sh | bash
 ```
 
 `INSTALL_PREFIX` y `XPM_PKG_URL` sobrescriben el prefijo de instalación y la URL
@@ -15,7 +15,7 @@ del paquete; ver [`install.sh`](../../install.sh).
 ## Compilar desde el código fuente
 
 ```bash
-git clone https://github.com/equislinux/xpm.git
+git clone https://github.com/kavrion/xpm.git
 cd xpm
 cargo build --release
 sudo install -Dm755 target/release/xpm /usr/local/bin/xpm

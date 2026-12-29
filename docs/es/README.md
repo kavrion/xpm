@@ -6,8 +6,8 @@ Versión del proyecto: `0.1.1`. La referencia de comandos en español es
 ## Guías
 
 - [Inicio rápido](quick-start.md) — instalación, build desde fuente, primeros comandos y configuración.
-- [Referencia CLI](cli.md) — comandos, flags, variables de entorno y códigos de salida.
-- [Uso](usage.md) — guía práctica de comandos y configuración.
+- [Referencia CLI](cli.md) — índice de comandos, flags, variables de entorno y códigos de salida, con subpáginas en [`cli/`](cli/).
+- [Uso](usage.md) — índice de la guía práctica de comandos y configuración, con subpáginas en [`usage/`](usage/).
 - [Arquitectura](architecture.md) — diseño interno, módulos, transacciones y datos.
 - [Resumen y estado](overview-and-status.md) — alcance, estado actual y bloqueos resueltos.
 - [Mapa de módulos](module-map.md) — índice del árbol de fuentes y "¿dónde encuentro…?".
@@ -23,10 +23,16 @@ Versión del proyecto: `0.1.1`. La referencia de comandos en español es
 - [Independencia de pacman](independence.md) — hoja de ruta para no depender de pacman/libalpm.
 - [Ejemplo de fetch completo](xfetch-full-flow.md) — flujo de instalación de extremo a extremo.
 
+## Subpáginas de referencia
+
+- CLI: [Operaciones de paquetes](cli/operations.md), [Consulta y bases de datos](cli/query-db.md), [Build, bootstrap y Kavrion](cli/build-kavrion.md), [Configuración y compatibilidad](cli/configuration.md).
+- Uso: [Comandos](usage/commands.md), [Configuración y mirrors](usage/configuration.md), [Flujo, compatibilidad y referencias](usage/workflow-compatibility.md).
+
 ## Convenciones
 
 - La referencia de comandos está en [`cli.md`](cli.md); la versión inglesa está
-  en [`../en/cli.md`](../en/cli.md).
+  en [`../en/cli.md`](../en/cli.md). Cada índice enlaza sus subpáginas y la
+  página inglesa equivalente.
 - Las guías en español viven en este directorio y las inglesas en
   [`../en/`](../en/README.md).
 - Los ejemplos de configuración deben coincidir con `etc/xpm.conf.example` y

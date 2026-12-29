@@ -22,8 +22,8 @@ It is designed as a native Rust replacement for `pacman` and `libalpm`:
 - Repository management with predefined repositories plus user-added repositories under
   `/etc/xpm.d/`.
 
-The project belongs to the `equislinux` organization. Packages are built by the companion builder
-tool `xpkg` (repo `equislinux/xpkg`); `xpm` consumes what `xpkg` produces.
+The project belongs to the `kavrion` organization. Packages are built by the companion builder
+tool `xpkg` (repo `kavrion/xpkg`); `xpm` consumes what `xpkg` produces.
 
 ## What it does
 
@@ -37,15 +37,19 @@ tool `xpkg` (repo `equislinux/xpkg`); `xpm` consumes what `xpkg` produces.
 
 ## Where xpm sits
 
-Each component lives in its own GitHub repository under `equislinux`:
+Current components live in GitHub repositories under `kavrion` (`repos/kernel`
+is a thin composition crate, services live in `repos/services`, the neutral ABI
+in `repos/abi`, and the Linux layer in `repos/abi-linux`). The default endpoint
+configured in code points to the historical host
+`equislinux.github.io/x-repo/x/$arch`.
 
-| Folder    | Repo             | Role |
-|-----------|------------------|------|
-| `x`       | `equislinux/x`        | The distro (archiso build of image/ISO and provisioning) |
-| `scripts` | `equislinux/scripts`  | System provisioning payload and the `x` CLI |
-| `xpkg`    | `equislinux/xpkg`     | Rust packaging tool (builder) |
-| `xpm`     | `equislinux/xpm`      | Rust package manager (this repo) |
-| `x-repo`  | `equislinux/x-repo`   | Package repositories (pacman `[x]` and native `.xp`) and portals |
+| Component | Repo | Role |
+|-----------|------|------|
+| `xpm` | `kavrion/xpm` | Rust package manager (this repo) |
+| `xpkg` | `kavrion/xpkg` | Rust packaging tool (builder) |
+| `xpm-aur` | `kavrion/xpm-aur` | AUR helper using xpm as the transaction backend |
+| `packaging` | `kavrion/packaging` | Provisioning payload, `x` CLI, installer and initramfs |
+| `mkxiso` | `kavrion/mkxiso` | Official X (Kavrion) live ISO builder |
 
 ## Current status
 
