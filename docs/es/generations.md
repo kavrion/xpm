@@ -1,10 +1,11 @@
 # xpm — Plan de integración con generaciones
 
 Contexto: X (Kavrion) versiona el sistema con **generaciones** (snapshot btrfs
-inmutable + manifest por cambio; la documentación del motor de generaciones
-vive en el repositorio `equislinux/scripts`). `xpm` es el gestor de paquetes
-nativo actual de la distribución; este documento recoge cómo sus transacciones
-son conscientes de las generaciones **sin acoplar xpm a x-scripts**.
+inmutable + manifest por cambio; el port actual de scripts vive en
+`kavrion/packaging` y no incluye el motor completo `xgen`, que queda como
+integración futura). `xpm` es el gestor de paquetes nativo actual de la
+distribución; este documento recoge cómo sus transacciones son conscientes de
+las generaciones **sin acoplar xpm a x-scripts**.
 
 ## Objetivos
 
@@ -189,7 +190,8 @@ cierre antes de escribir el journal, y el journal registra lo hecho.
    instalar).
 5. Pinning de versiones consumido desde el índice de historial de xpkg.
 
-Ver también: documentación de generaciones de `equislinux/scripts`
-(repositorio externo),
+Ver también:
 [`../../../xpkg/docs/GENERATIONS.md`](../../../xpkg/docs/GENERATIONS.md)
-(retención de versiones).
+(retención de versiones). El motor completo de generaciones (`xgen`) no forma
+parte del port actual de scripts en `kavrion/packaging`; queda como
+integración futura.

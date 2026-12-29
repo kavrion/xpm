@@ -8,6 +8,10 @@ signature troubleshooting. The canonical command reference is
 xpm verifies detached OpenPGP signatures through the system `gpg` binary and
 the configured keyring/keyboxd. `sig_level` and `database_sig_level` control
 `required` / `optional` / `never` enforcement, globally and per repository.
+The production default is `required` for both (`database_sig_level` falls back
+to `sig_level` when omitted); official Arch repositories set
+`sig_level = "required"` and `database_sig_level = "optional"` because mirrors
+publish signed packages but not `*.db.sig`.
 Successful package verifications are cached in `<artifact>.sig.verified` and
 reused while the package, signature and trust store are unchanged.
 

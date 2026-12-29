@@ -27,7 +27,7 @@ dinámicas.
 
 | Variable | Descripción | Ejemplo |
 |----------|-------------|---------|
-| `$repo` | Nombre del repositorio | `core`, `extra`, `x-repo` |
+| `$repo` | Nombre del repositorio | `core`, `extra`, `x` |
 | `$arch` | Arquitectura del sistema | `x86_64`, `aarch64` |
 
 ### Ejemplos de URL
@@ -37,7 +37,7 @@ dinámicas.
 https://mirror.rackspace.com/archlinux/$repo/os/$arch
 
 # Repositorio en GitHub Pages
-https://equislinux.github.io/x-repo/$arch
+https://equislinux.github.io/x-repo/x/$arch
 
 # Mirror local
 file:///srv/repo/$repo/$arch
@@ -50,45 +50,36 @@ https://cdn.example.com/packages/$repo/os/$arch
 
 ## Repositorios predefinidos
 
-Estos repositorios vienen integrados en xpm y se configuran en `/etc/xpm.conf`.
+Los repositorios se definen como bloques `[[repo]]` en `/etc/xpm.conf`. Por
+defecto xpm incluye el repositorio `x` con el endpoint nativo `.xp`; los
+repositorios oficiales de Arch (`core`, `extra`, `multilib`) se pueden añadir
+explícitamente con `arch_repositories = true` o con bloques `[[repo]]`
+propios.
 
 ### Default de la distribución X
 
 | Repositorio | Descripción | Prioridad |
 |-------------|-------------|-----------|
-| `x-repo` | Paquetes de la distribución X | 1 (máxima) |
-| `core` | Sistema base de Arch Linux | 2 |
-| `extra` | Paquetes extra de Arch Linux | 3 |
+| `x` | Paquetes de la distribución X (endpoint nativo `.xp`) | 1 (máxima) |
 
 ### Configuración por defecto
 
 ```toml
 # /etc/xpm.conf
-
-[[repo]]
-name = "x-repo"
-server = ["https://equislinux.github.io/x-repo/$arch"]
+[options]
 sig_level = "required"
 database_sig_level = "required"
 
 [[repo]]
-name = "core"
-server = [
-    "https://mirror.rackspace.com/archlinux/$repo/os/$arch",
-    "https://mirrors.kernel.org/archlinux/$repo/os/$arch"
-]
+name = "x"
+server = ["https://equislinux.github.io/x-repo/x/$arch"]
 sig_level = "required"
-database_sig_level = "optional"
-
-[[repo]]
-name = "extra"
-server = [
-    "https://mirror.rackspace.com/archlinux/$repo/os/$arch",
-    "https://mirrors.kernel.org/archlinux/$repo/os/$arch"
-]
-sig_level = "required"
-database_sig_level = "optional"
+database_sig_level = "required"
 ```
+
+Con `arch_repositories = true`, xpm añade `core`, `extra` y `multilib` con
+`sig_level = "required"` y `database_sig_level = "optional"` usando
+`arch_mirrors`; los bloques `[[repo]]` existentes no se sobrescriben.
 
 ---
 
@@ -131,16 +122,16 @@ xpm soporta repositorios alojados en GitHub Pages para distribución sencilla.
 ### Estructura del repositorio
 
 ```
-x-repo/
+x/
 ├── x86_64/
-│   ├── x-repo.db
-│   ├── x-repo.db.sig
-│   ├── x-repo.files
+│   ├── x.db
+│   ├── x.db.sig
+│   ├── x.files
 │   ├── package-1.0.0-1-x86_64.xp
 │   ├── package-1.0.0-1-x86_64.xp.sig
 │   └── ...
 └── aarch64/
-    ├── x-repo.db
+    ├── x.db
     └── ...
 ```
 
@@ -162,9 +153,12 @@ xpm repo add my-repo https://username.github.io/my-repo/$arch
 
 ### Orden de prioridad
 
-1. Repositorios añadidos por el usuario (`/etc/xpm.d/*.toml`)
-2. Repositorios predefinidos (orden de configuración)
-3. Dentro del repositorio: primer mirror disponible
+1. Orden de los bloques `[[repo]]` en `/etc/xpm.conf` (gana el primero que provee el paquete)
+2. Dentro del repositorio: primer mirror disponible
+
+Los repositorios añadidos con `xpm repo add` se guardan en `/etc/xpm.d/<name>.toml`
+y se listan aparte con `xpm repo list`; para participar en sync/install deben
+declararse en `/etc/xpm.conf`.
 
 ### Comportamiento de fallback
 
@@ -216,12 +210,10 @@ Salida:
 :: Active repositories:
 
    [predefined]
-   x-repo (1 server(s), sig: optional)
-   core (2 server(s), sig: optional)
-   extra (2 server(s), sig: optional)
+   x (1 server(s), sig: required)
 
    [user-added]
-   chaotic-aur (1 server(s), sig: optional)
+   chaotic-aur — https://cdn-mirror.chaotic.cx/$repo/$arch
 ```
 
 ### Eliminar un repositorio
@@ -260,10 +252,10 @@ sig_level = "never"
 
 ### Timeouts
 
-| Operación | Default | Clave de configuración |
-|-----------|---------|------------------------|
-| Conexión | 10s | `connect_timeout` |
-| Descarga | 300s | `download_timeout` |
+| Operación | Default | Nota |
+|-----------|---------|------|
+| Conexión | 10s | Valor fijo del cliente HTTP |
+| Descarga | 300s | Valor fijo del cliente HTTP |
 
 ### Descargas en paralelo
 

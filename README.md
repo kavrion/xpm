@@ -9,7 +9,7 @@
 <p align="center">Native package manager for the X distribution, written in Rust.</p>
 
 `xpm` manages Arch-style `.pkg.tar.zst` packages and ALPM repository databases,
-and the native `.xp` format produced by [`xpkg`](https://github.com/equislinux/xpkg).
+and the native `.xp` format produced by [`xpkg`](https://github.com/kavrion/xpkg).
 It resolves dependencies with `resolvo`, verifies detached OpenPGP signatures
 through the system `gpg` keyring, and keeps its own local package database.
 
@@ -20,8 +20,8 @@ Start with the [documentation index](docs/README.md) or the [quick start](docs/e
 | Document | Contents |
 |---|---|
 | [Quick start](docs/en/quick-start.md) / [Inicio rápido](docs/es/quick-start.md) | Install script, build from source, first commands and configuration. |
-| [CLI reference](docs/en/cli.md) / [Referencia CLI](docs/es/cli.md) | Commands, flags, environment variables and exit codes. |
-| [Usage](docs/en/usage.md) / [Uso](docs/es/usage.md) | Practical command guide and configuration examples. |
+| [CLI reference](docs/en/cli.md) / [Referencia CLI](docs/es/cli.md) | Command reference index (package operations, query/DB, build/Kavrion, configuration) with subpages. |
+| [Usage](docs/en/usage.md) / [Uso](docs/es/usage.md) | Usage guide index (commands, configuration/mirrors, workflow/compatibility) with subpages. |
 | [Architecture](docs/en/architecture.md) / [Arquitectura](docs/es/architecture.md) | Internal design, modules, transactions and data layout. |
 | [Overview and status](docs/en/overview-and-status.md) / [Resumen y estado](docs/es/overview-and-status.md) | Project scope, capabilities, current status and resolved blockers. |
 | [Module map](docs/en/module-map.md) / [Mapa de módulos](docs/es/module-map.md) | Source tree index and "where do I find…?". |
@@ -46,7 +46,7 @@ integration opt-in is a requirement for upstream xpm.
 
 Project documents: [Contributing](CONTRIBUTING.md), [Security policy](SECURITY.md),
 [Support](SUPPORT.md), [Code of conduct](CODE_OF_CONDUCT.md),
-[Roadmap](ROADMAP.md), [Wiki](https://github.com/equislinux/wiki).
+[Roadmap](ROADMAP.md), [Wiki (legacy)](https://github.com/equislinux/wiki).
 
 ## Status
 
