@@ -34,6 +34,8 @@ pub(super) fn run(
     let mut target_manifests: Vec<conflict::TargetManifest> = Vec::new();
     let mut target_pkgs: Vec<depcheck::InstallTarget> = Vec::new();
     let installed_versions = read_installed_versions(&local_db_dir)?;
+    let timing = std::env::var_os("XPM_TIMING").is_some();
+    let mut phase_start = std::time::Instant::now();
     let mirrors = prefetch_downloads(
         &plan.resolved,
         &installed_versions,
@@ -43,6 +45,13 @@ pub(super) fn run(
         config.options.parallel_downloads,
         true,
     )?;
+    if timing {
+        eprintln!(
+            ":: timing: xpm-download {}s",
+            phase_start.elapsed().as_secs()
+        );
+    }
+    phase_start = std::time::Instant::now();
     let keyring_paths = config.options.keyring_paths();
     let verification = verify_signatures_parallel(
         &plan.resolved,
@@ -55,6 +64,10 @@ pub(super) fn run(
         config.options.sig_level,
         config.options.parallel_downloads,
     )?;
+    if timing {
+        eprintln!(":: timing: xpm-verify {}s", phase_start.elapsed().as_secs());
+    }
+    phase_start = std::time::Instant::now();
 
     // Parse remote package metadata in parallel. Items skipped by --needed do
     // not have a mirror entry. Items whose signature failed are not parsed
@@ -78,6 +91,12 @@ pub(super) fn run(
     )?;
     for (metadata, index) in parsed.into_iter().zip(metadata_indices) {
         remote_metadata[index] = Some(metadata);
+    }
+    if timing {
+        eprintln!(
+            ":: timing: xpm-metadata {}s",
+            phase_start.elapsed().as_secs()
+        );
     }
 
     let local_origin = Some(
@@ -297,6 +316,7 @@ pub(super) fn run(
 
     // Phase 2/3: prepare, commit, hooks and journal.
     let installed_count = journal_pkgs.len();
+    phase_start = std::time::Instant::now();
     commit_transaction(
         config,
         "install",
@@ -305,6 +325,9 @@ pub(super) fn run(
         args.force,
         &mut tx,
     )?;
+    if timing {
+        eprintln!(":: timing: xpm-commit {}s", phase_start.elapsed().as_secs());
+    }
 
     println!(":: {installed_count} package(s) installed successfully.");
     if config.options.shell_integration && config.options.root_dir != Path::new("/") {

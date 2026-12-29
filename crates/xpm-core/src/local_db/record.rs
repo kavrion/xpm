@@ -10,6 +10,7 @@
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use crate::error::XpmResult;
 use crate::install_reason::{InstallReason, REASON_FILE};
@@ -130,9 +131,21 @@ impl StagedFile {
             destination,
         };
         file.write_all(contents)?;
-        file.sync_all()?;
+        if !skip_localdb_fsync() {
+            file.sync_all()?;
+        }
         Ok(staged)
     }
+}
+
+fn skip_localdb_fsync() -> bool {
+    static SKIP: OnceLock<bool> = OnceLock::new();
+    *SKIP.get_or_init(|| {
+        matches!(
+            std::env::var("XPM_SKIP_LOCALDB_FSYNC").as_deref(),
+            Ok("1" | "true" | "yes")
+        )
+    })
 }
 
 impl Drop for StagedFile {

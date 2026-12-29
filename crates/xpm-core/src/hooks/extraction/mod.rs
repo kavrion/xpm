@@ -4,34 +4,51 @@ use std::io::Write;
 
 use super::*;
 
-/// Stream one regular-file entry through a 1 MiB write buffer.
+/// Stream one regular-file entry through a write buffer sized for the file.
 ///
-/// Package extraction on filesystems with per-write block allocation (for
-/// example ext4-ro without a journal) fragments large files and updates
-/// metadata for every 8 KiB copy chunk when tar writes straight to the file.
-/// Buffering keeps the payload contiguous and turns the copy into large
-/// sequential writes.
+/// Large files still get a 1 MiB buffer (contiguous sequential writes on
+/// journal-less ext4), but allocating 1 MiB for every tiny file wastes heap and
+/// syscalls on full installs. Very small files write directly.
 fn unpack_regular_buffered<R: std::io::Read>(
     entry: &mut tar::Entry<R>,
     target: &Path,
-) -> XpmResult<()> {
-    let file = fs::File::create(target)?;
-    let mut writer = std::io::BufWriter::with_capacity(1024 * 1024, file);
-    std::io::copy(entry, &mut writer)?;
-    writer.flush()?;
-    Ok(())
+) -> XpmResult<fs::File> {
+    let file = open_regular_nofollow(target)?;
+    let size = entry.header().size().unwrap_or(0);
+    if size < 16 * 1024 {
+        let mut writer = std::io::BufWriter::with_capacity(8 * 1024, file);
+        std::io::copy(entry, &mut writer)?;
+        writer.into_inner().map_err(|err| {
+            XpmError::Package(format!("failed to flush {}: {err}", target.display()))
+        })
+    } else {
+        let capacity = if size >= 256 * 1024 {
+            1024 * 1024
+        } else {
+            64 * 1024
+        };
+        let mut writer = std::io::BufWriter::with_capacity(capacity, file);
+        std::io::copy(entry, &mut writer)?;
+        writer.flush()?;
+        writer.into_inner().map_err(|err| {
+            XpmError::Package(format!("failed to flush {}: {err}", target.display()))
+        })
+    }
 }
 
 fn unpack_entry<R: std::io::Read>(
     entry: &mut tar::Entry<R>,
     target: &Path,
+    attrs: &EntryAttrs,
     regular: bool,
+    symlink: bool,
 ) -> XpmResult<()> {
     if regular {
-        unpack_regular_buffered(entry, target)
+        let file = unpack_regular_buffered(entry, target)?;
+        apply_fd_attrs(&file, target, attrs)
     } else {
         entry.unpack(target)?;
-        Ok(())
+        apply_entry_attrs(target, attrs, symlink)
     }
 }
 
@@ -113,6 +130,9 @@ impl Hook for FileExtractionHook {
         let mut shell_shims: Vec<PathBuf> = Vec::new();
         let mut pacnew_files: Vec<String> = Vec::new();
         let mut deferred_hardlinks: Vec<(PathBuf, PathBuf, EntryAttrs)> = Vec::new();
+        let mut verified_dirs: HashSet<PathBuf> = HashSet::new();
+        let mut known_dirs: HashSet<PathBuf> = HashSet::new();
+        verified_dirs.insert(context.root_dir.clone());
 
         for entry in archive.entries()? {
             let mut entry = entry?;
@@ -128,16 +148,32 @@ impl Hook for FileExtractionHook {
 
             if entry_type.is_dir() {
                 let dir_path = context.root_dir.join(normalized.trim_end_matches('/'));
-                ensure_no_symlink_ancestors(&context.root_dir, &dir_path)?;
-                if let Ok(metadata) = fs::symlink_metadata(&dir_path) {
-                    if metadata.file_type().is_symlink() {
+                ensure_no_symlink_ancestors_cached(
+                    &context.root_dir,
+                    &dir_path,
+                    &mut verified_dirs,
+                )?;
+                match fs::symlink_metadata(&dir_path) {
+                    Ok(metadata) if metadata.file_type().is_symlink() => {
                         return Err(XpmError::Package(format!(
                             "refusing to replace symlink {} with a directory",
                             dir_path.display()
                         )));
                     }
+                    Ok(metadata) if !metadata.is_dir() => {
+                        return Err(XpmError::Package(format!(
+                            "path component is not a directory: {}",
+                            dir_path.display()
+                        )));
+                    }
+                    Ok(_) => {}
+                    Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                        fs::create_dir_all(&dir_path)?;
+                    }
+                    Err(err) => return Err(err.into()),
                 }
-                fs::create_dir_all(&dir_path)?;
+                known_dirs.insert(dir_path.clone());
+                verified_dirs.insert(dir_path.clone());
                 apply_entry_attrs(&dir_path, &attrs, false)?;
                 let mut manifest_path = normalized.clone();
                 if !manifest_path.ends_with('/') {
@@ -151,9 +187,17 @@ impl Hook for FileExtractionHook {
             let is_executable = attrs.mode & 0o111 != 0;
             let target = context.root_dir.join(&normalized);
 
-            ensure_no_symlink_ancestors(&context.root_dir, &target)?;
             if let Some(parent) = target.parent() {
-                fs::create_dir_all(parent)?;
+                if !known_dirs.contains(parent) {
+                    ensure_no_symlink_ancestors_cached(
+                        &context.root_dir,
+                        &target,
+                        &mut verified_dirs,
+                    )?;
+                    fs::create_dir_all(parent)?;
+                    known_dirs.insert(parent.to_path_buf());
+                    verified_dirs.insert(parent.to_path_buf());
+                }
             }
 
             if entry_type.is_hard_link() {
@@ -162,7 +206,11 @@ impl Hook for FileExtractionHook {
                 })?;
                 let link_normalized = normalize_archive_path(&link);
                 let link_target = context.root_dir.join(&link_normalized);
-                ensure_no_symlink_ancestors(&context.root_dir, &link_target)?;
+                ensure_no_symlink_ancestors_cached(
+                    &context.root_dir,
+                    &link_target,
+                    &mut verified_dirs,
+                )?;
                 deferred_hardlinks.push((target, link_target, attrs));
                 continue;
             }
@@ -178,25 +226,41 @@ impl Hook for FileExtractionHook {
 
             if write_pacnew {
                 let pacnew = append_suffix(&target, PACNEW_SUFFIX);
-                unpack_entry(&mut entry, &pacnew, is_regular_file)?;
-                apply_entry_attrs(&pacnew, &attrs, entry_type.is_symlink())?;
+                unpack_entry(
+                    &mut entry,
+                    &pacnew,
+                    &attrs,
+                    is_regular_file,
+                    entry_type.is_symlink(),
+                )?;
                 pacnew_files.push(normalized.clone());
                 continue;
             }
 
-            if let Ok(metadata) = fs::symlink_metadata(&target) {
-                if metadata.file_type().is_symlink() {
-                    fs::remove_file(&target)?;
-                } else if metadata.is_dir() && !entry_type.is_dir() {
-                    return Err(XpmError::Package(format!(
-                        "not overwriting directory with file: {}",
-                        target.display()
-                    )));
+            if !is_regular_file {
+                if let Ok(metadata) = fs::symlink_metadata(&target) {
+                    if metadata.file_type().is_symlink() {
+                        fs::remove_file(&target)?;
+                    } else if metadata.is_dir() {
+                        return Err(XpmError::Package(format!(
+                            "not overwriting directory with file: {}",
+                            target.display()
+                        )));
+                    }
                 }
             }
 
-            unpack_entry(&mut entry, &target, is_regular_file)?;
-            apply_entry_attrs(&target, &attrs, entry_type.is_symlink())?;
+            unpack_entry(
+                &mut entry,
+                &target,
+                &attrs,
+                is_regular_file,
+                entry_type.is_symlink(),
+            )?;
+            if entry_type.is_symlink() {
+                verified_dirs.retain(|p| p != &target && !p.starts_with(&target));
+                known_dirs.retain(|p| p != &target && !p.starts_with(&target));
+            }
             installed_files.push(normalized.clone());
 
             // For non-root installations, create shims in ~/.local/bin for

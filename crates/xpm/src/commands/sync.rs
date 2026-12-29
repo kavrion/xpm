@@ -3,7 +3,8 @@
 use super::*;
 
 pub(super) fn cmd_sync(config: &XpmConfig, args: &cli::SyncArgs) -> Result<()> {
-    cmd_sync_with_options(config, args, true)
+    let need_files = std::env::var_os("XPM_SYNC_SKIP_FILES").is_none();
+    cmd_sync_with_options(config, args, need_files)
 }
 
 pub(super) fn cmd_sync_with_options(
