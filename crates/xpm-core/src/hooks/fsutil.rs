@@ -2,6 +2,9 @@
 
 use super::*;
 
+use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::io::AsRawFd;
+
 // ── Extraction helpers ──────────────────────────────────────────────────────
 
 /// Opens a package archive, detecting zstd/gzip/xz/plain-tar by magic bytes.
@@ -63,6 +66,137 @@ pub(super) fn ensure_no_symlink_ancestors(root: &Path, target: &Path) -> XpmResu
         }
     }
 
+    Ok(())
+}
+
+/// Like [`ensure_no_symlink_ancestors`], but remembers directories already
+/// checked during one package extraction. A fresh install touches tens of
+/// thousands of files under the same parents; repeating the per-component
+/// lstat walk for each one dominates extraction on slow VFS kernels.
+pub(super) fn ensure_no_symlink_ancestors_cached(
+    root: &Path,
+    target: &Path,
+    verified_dirs: &mut HashSet<PathBuf>,
+) -> XpmResult<()> {
+    let relative = target.strip_prefix(root).map_err(|_| {
+        XpmError::Package(format!(
+            "target {} is outside the installation root {}",
+            target.display(),
+            root.display()
+        ))
+    })?;
+    let components: Vec<_> = relative.components().collect();
+    let mut current = root.to_path_buf();
+
+    for component in components.iter().take(components.len().saturating_sub(1)) {
+        current.push(component.as_os_str());
+        if verified_dirs.contains(&current) {
+            continue;
+        }
+        match fs::symlink_metadata(&current) {
+            Ok(metadata) if metadata.file_type().is_symlink() => {
+                return Err(XpmError::Package(format!(
+                    "refusing to extract through symlink {}",
+                    current.display()
+                )));
+            }
+            Ok(metadata) if !metadata.is_dir() => {
+                return Err(XpmError::Package(format!(
+                    "path component is not a directory: {}",
+                    current.display()
+                )));
+            }
+            Ok(_) => {
+                verified_dirs.insert(current.clone());
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => break,
+            Err(err) => return Err(err.into()),
+        }
+    }
+    Ok(())
+}
+
+/// Opens a regular-file target without following a final symlink. Existing
+/// symlinks are removed like pacman replaces them; existing directories are
+/// rejected with the same error as the path-based extraction path.
+pub(super) fn open_regular_nofollow(target: &Path) -> XpmResult<fs::File> {
+    use std::fs::OpenOptions;
+
+    let open = || {
+        OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .custom_flags(libc::O_NOFOLLOW)
+            .open(target)
+    };
+    match open() {
+        Ok(file) => Ok(file),
+        Err(err) if err.raw_os_error() == Some(libc::ELOOP) => {
+            match fs::remove_file(target) {
+                Ok(()) => {}
+                Err(remove_err) if remove_err.kind() == std::io::ErrorKind::NotFound => {}
+                Err(remove_err) => return Err(remove_err.into()),
+            }
+            open().map_err(Into::into)
+        }
+        Err(err) if err.raw_os_error() == Some(libc::EISDIR) => Err(XpmError::Package(format!(
+            "not overwriting directory with file: {}",
+            target.display()
+        ))),
+        Err(err) => Err(err.into()),
+    }
+}
+
+/// Apply ownership/mode/times/xattrs through the already-open descriptor.
+/// This avoids three path resolutions and inotify identity walks per file.
+pub(super) fn apply_fd_attrs(file: &fs::File, path: &Path, attrs: &EntryAttrs) -> XpmResult<()> {
+    let fd = file.as_raw_fd();
+    if unsafe { libc::geteuid() } == 0 {
+        let rc = unsafe { libc::fchown(fd, attrs.uid, attrs.gid) };
+        if rc != 0 {
+            return Err(std::io::Error::last_os_error().into());
+        }
+    }
+    let rc = unsafe { libc::fchmod(fd, attrs.mode) };
+    if rc != 0 {
+        return Err(std::io::Error::last_os_error().into());
+    }
+    let times = [
+        libc::timespec {
+            tv_sec: attrs.mtime as libc::time_t,
+            tv_nsec: 0,
+        },
+        libc::timespec {
+            tv_sec: attrs.mtime as libc::time_t,
+            tv_nsec: 0,
+        },
+    ];
+    let rc = unsafe { libc::futimens(fd, times.as_ptr()) };
+    if rc != 0 {
+        return Err(std::io::Error::last_os_error().into());
+    }
+    for (name, value) in &attrs.xattrs {
+        let name_c = std::ffi::CString::new(name.as_slice()).map_err(|_| {
+            XpmError::Package(format!("xattr name contains NUL on {}", path.display()))
+        })?;
+        let rc =
+            unsafe { libc::fsetxattr(fd, name_c.as_ptr(), value.as_ptr().cast(), value.len(), 0) };
+        if rc != 0 {
+            let err = std::io::Error::last_os_error();
+            let errno = err.raw_os_error();
+            let unprivileged = unsafe { libc::geteuid() } != 0;
+            if unprivileged
+                && matches!(
+                    errno,
+                    Some(libc::EPERM) | Some(libc::EACCES) | Some(libc::EOPNOTSUPP)
+                )
+            {
+                continue;
+            }
+            return Err(err.into());
+        }
+    }
     Ok(())
 }
 
